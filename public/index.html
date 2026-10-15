@@ -7,8 +7,8 @@
   <meta name="description" content="Scan a shelf photo. Check the product and price, then save.">
   <title>Shelfer · Photo review</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23292e26'/%3E%3Cpath d='M11 11h7M11 11v7M29 11h-7M29 11v7M11 29h7M11 29v-7M29 29h-7M29 29v-7' fill='none' stroke='%23dbef91' stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./styles.css?v=8">
-  <script type="module" src="./app.js?v=8"></script>
+  <link rel="stylesheet" href="./styles.css?v=9">
+  <script type="module" src="./app.js?v=9"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,11 @@
       <span class="connection" role="status"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Checking AI…</span></span>
     </header>
     <main id="capture-view">
+      <div class="location-bar">
+        <button id="store-picker" class="store-picker"><span class="eyebrow">STORE FOR THIS PHOTO</span><strong id="store-name">Choose a store</strong><span id="store-address">Espinho, Aveiro · change anytime</span></button>
+        <button id="nearby-store" class="text-button">Use nearby</button>
+      </div>
+      <p id="location-note" class="location-note" role="status">Choose a store before adding photos.</p>
       <div class="workspace">
         <section class="photo-panel" aria-label="Photo workspace">
           <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
@@ -38,8 +43,9 @@
             <div class="options-body" id="photo-options" hidden>
                 <span id="photo-name">Your photo</span>
                 <button id="add-crop" class="text-button">Draw a crop</button>
-                <div class="photo-context"><label>Store or location <input id="location" placeholder="Optional" maxlength="120"></label></div>
                 <button class="button quiet" id="analyze-photo">Analyze photo</button>
+                <button class="text-button" id="rescan-photo">Rescan original</button>
+                <a class="text-button original-link" id="download-original" hidden>Download original</a>
                 <p id="photo-mode" class="photo-mode"></p><span id="timing"></span>
             </div>
             <div class="image-stage" id="image-stage"><img id="source-photo" alt="Uploaded shelf photo"><div id="boxes" class="boxes"></div><div id="draw-box" hidden></div></div>
@@ -55,17 +61,37 @@
         </section>
       </div>
     </main>
+    <main id="photos-view" hidden>
+      <section class="saved-intro"><div><h1>Photos</h1><p>Originals and scan history, on this device.</p></div></section>
+      <p id="photos-empty" class="saved-empty">Your photos will appear here, even if no products are found.</p>
+      <div id="photo-library" class="photo-library"></div>
+      <p class="saved-disclaimer">Stored in this browser. Download originals for a backup; clearing site data removes them.</p>
+    </main>
     <main id="saved-view" hidden>
       <section class="saved-intro"><div><h1>Saved</h1><p>On this device.</p></div><button class="button quiet compact" id="export-items" disabled hidden>Export</button></section>
       <div id="saved-empty" class="saved-empty"><h2>No saved items yet.</h2><p>Review a crop and tap Save.</p><button class="button primary" id="back-capture">Scan a photo</button></div>
       <div id="saved-items" class="saved-grid"></div>
-      <p class="saved-disclaimer">Prices recorded from your photos, with their capture dates.</p>
+      <p class="saved-disclaimer">Prices recorded from your photos, with their import dates and store provenance.</p>
     </main>
     <nav class="tabs" aria-label="Workspace">
       <button class="tab active" id="capture-tab" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M7 8h10v8H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Scan</button>
+      <button class="tab" id="photos-tab" aria-pressed="false">▧ Photos</button>
       <button class="tab" id="saved-tab" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Saved <span id="saved-count">0</span></button>
     </nav>
   </div>
+  <dialog id="location-dialog" class="location-dialog">
+    <div class="dialog-heading"><h2>Choose a store</h2><button id="close-location" class="text-button">Close</button></div>
+    <p id="location-scope" class="location-note">For this photo and its saved items.</p>
+    <label id="apply-batch-label" class="batch-choice" hidden><input id="apply-batch" type="checkbox"> Apply to all photos in this import batch</label>
+    <label class="field"><span>Find a store</span><input id="location-search" type="search" placeholder="Name or address" autocomplete="off"></label>
+    <div id="location-results" class="location-results"></div>
+    <details><summary>Add another location</summary><form id="custom-location-form">
+      <label class="field"><span>Store name</span><input id="custom-location-name" required maxlength="120" placeholder="Store and branch"></label>
+      <label class="field"><span>Address</span><input id="custom-location-address" required maxlength="200" placeholder="Street, city"></label>
+      <button class="button quiet" type="submit">Add and select</button>
+    </form></details>
+    <p class="saved-disclaimer">Espinho municipality · catalogue checked 15 Oct 2026. Mercadona coordinates: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>
