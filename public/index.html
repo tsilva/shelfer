@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f4ef">
+  <meta name="description" content="Scan a shelf photo. Check the product and price, then save.">
+  <title>Shelfer · Photo review</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23292e26'/%3E%3Cpath d='M11 11h7M11 11v7M29 11h-7M29 11v7M11 29h7M11 29v-7M29 29h-7M29 29v-7' fill='none' stroke='%23dbef91' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css?v=8">
+  <script type="module" src="./app.js?v=8"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Shelfer home"><span class="brand-mark" aria-hidden="true">⌗</span><span>Shelfer<span class="brand-dot">.</span></span></a>
+      <span class="connection" role="status"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Checking AI…</span></span>
+    </header>
+    <main id="capture-view">
+      <div class="workspace">
+        <section class="photo-panel" aria-label="Photo workspace">
+          <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <div id="empty-photo" class="upload-area">
+            <div class="scan-symbol" aria-hidden="true"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><path d="M22 10H10v12M42 10h12v12M10 42v12h12M54 42v12H42" stroke="currentColor" stroke-width="2"/><rect x="20" y="22" width="24" height="21" rx="3" stroke="currentColor" stroke-width="2"/><path d="m20 36 8-8 8 9 4-4 4 4" stroke="currentColor" stroke-width="2"/><circle cx="39" cy="28" r="2" fill="currentColor"/></svg></div>
+            <h1>Scan a shelf.</h1>
+            <p>Include the products and their price tags.</p>
+            <button class="button primary" id="choose-photo">Add photo <span aria-hidden="true">+</span></button>
+            <button class="text-button sample-button" id="try-sample">Try a sample →</button>
+            <span class="sample-note">Illustrated photo · scripted results</span>
+          </div>
+          <div id="photo-content" hidden>
+            <div id="photo-strip" class="photo-strip" aria-label="Uploaded photos"></div>
+            <div class="photo-toolbar">
+              <button id="toggle-photo" class="text-button" aria-expanded="false" aria-controls="image-stage">View photo</button>
+              <button id="upload-top" class="text-button">+ Add photo</button>
+              <button id="toggle-options" class="text-button" aria-expanded="false" aria-controls="photo-options">More</button>
+            </div>
+            <div class="options-body" id="photo-options" hidden>
+                <span id="photo-name">Your photo</span>
+                <button id="add-crop" class="text-button">Draw a crop</button>
+                <div class="photo-context"><label>Store or location <input id="location" placeholder="Optional" maxlength="120"></label></div>
+                <button class="button quiet" id="analyze-photo">Analyze photo</button>
+                <p id="photo-mode" class="photo-mode"></p><span id="timing"></span>
+            </div>
+            <div class="image-stage" id="image-stage"><img id="source-photo" alt="Uploaded shelf photo"><div id="boxes" class="boxes"></div><div id="draw-box" hidden></div></div>
+          </div>
+        </section>
+        <section class="review-panel" aria-label="Detected products">
+          <div class="review-heading"><h2>Review <span id="item-count">0</span></h2><button class="button compact" id="approve-all" disabled>Save all</button></div>
+          <div class="scan-progress"><div id="status" class="status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text">Waiting for a photo</span></div><button class="text-button" id="stop-scan" hidden>Stop</button></div>
+          <div id="error-banner" class="error-banner" role="alert" hidden></div>
+          <div id="empty-review" class="empty-review"><p>Only verified product + price tag pairs appear here.</p><p>If nothing appears, try <b>More → Draw a crop</b>.</p></div>
+          <div id="items" class="items"></div>
+          <p id="review-footnote" class="review-footnote" hidden>Check the price, size and offer conditions before saving.</p>
+        </section>
+      </div>
+    </main>
+    <main id="saved-view" hidden>
+      <section class="saved-intro"><div><h1>Saved</h1><p>On this device.</p></div><button class="button quiet compact" id="export-items" disabled hidden>Export</button></section>
+      <div id="saved-empty" class="saved-empty"><h2>No saved items yet.</h2><p>Review a crop and tap Save.</p><button class="button primary" id="back-capture">Scan a photo</button></div>
+      <div id="saved-items" class="saved-grid"></div>
+      <p class="saved-disclaimer">Prices recorded from your photos, with their capture dates.</p>
+    </main>
+    <nav class="tabs" aria-label="Workspace">
+      <button class="tab active" id="capture-tab" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M7 8h10v8H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Scan</button>
+      <button class="tab" id="saved-tab" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Saved <span id="saved-count">0</span></button>
+    </nav>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

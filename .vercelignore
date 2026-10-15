@@ -1,0 +1,6 @@
+.git
+.github
+tests
+scripts/infisical
+.env*
+.infisical.json
