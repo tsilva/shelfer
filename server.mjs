@@ -8,7 +8,7 @@ import { api } from './server/analyze.js';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), 'public');
 const portArg = process.argv[process.argv.indexOf('--port') + 1];
 const port = portArg === 'auto' || !portArg ? 0 : Number(portArg);
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/vnd.microsoft.icon', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url.startsWith('/api/')) {
@@ -24,7 +24,9 @@ const server = http.createServer(async (req, res) => {
     const file = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
     if (!file.startsWith(root + sep)) { res.writeHead(403); res.end('Forbidden'); return; }
     const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': `${mime[extname(file)] || 'application/octet-stream'}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    const contentType = mime[extname(file)] || 'application/octet-stream';
+    const charset = contentType.startsWith('text/') || ['image/svg+xml', 'application/json', 'application/manifest+json'].includes(contentType) ? '; charset=utf-8' : '';
+    res.writeHead(200, { 'Content-Type': contentType + charset, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
   } catch { res.writeHead(404); res.end('Not found'); }
 });
