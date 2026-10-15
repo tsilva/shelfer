@@ -1,0 +1,13 @@
+{
+  "repository": "tsilva/shelfer",
+  "githubRepositoryId": 1420482088,
+  "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+  "infisicalProjectId": "ea2c33a6-2de2-45c1-963b-07bd8c2a0eec",
+  "secretNames": [
+    "OPENROUTER_API_KEY"
+  ],
+  "destination": "vercel",
+  "vercelProjectId": "prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj",
+  "vercelProjectName": "shelfer",
+  "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0"
+}
