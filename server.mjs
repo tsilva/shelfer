@@ -15,7 +15,7 @@ const server = http.createServer(async (req, res) => {
       const controller = new AbortController();
       res.on('close', () => { if (!res.writableEnded) controller.abort(); });
       const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, signal: controller.signal, ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body: Readable.toWeb(req), duplex: 'half' }) });
-      const response = await api(request, { OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY });
+      const response = await api(request, process.env);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (response.body) Readable.fromWeb(response.body).pipe(res); else res.end();
       return;

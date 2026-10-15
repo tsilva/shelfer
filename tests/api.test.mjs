@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { api } from '../server/analyze.js';
 
 const origin = 'https://shelf.example';
-const env = { OPENROUTER_API_KEY: 'test-secret-only' };
+const env = { NODE_ENV: 'production', OPENROUTER_API_KEY: 'test-secret-only' };
 const photo = 'data:image/jpeg;base64,YWJj';
 const req = (body, headers = {}) => new Request(origin + '/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...headers }, body: JSON.stringify(body) });
 
@@ -73,4 +73,23 @@ test('streamed bodies over the Vercel-safe 4 MiB limit are rejected before infer
   const request = new Request(origin + '/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: 'x'.repeat(4 * 1024 * 1024 + 1) });
   const response = await api(request, env, () => { throw new Error('Must not call inference'); });
   assert.equal(response.status, 413);
+});
+
+test('development uses AgentBridge without consuming a production key', async () => {
+  const development = { AGENTBRIDGE_BASE_URL: 'http://gateway.test/api/v1', AGENTBRIDGE_API_KEY: 'dev-only', OPENROUTER_API_KEY: 'must-not-be-used' };
+  const response = await api(req({ image: photo, mode: 'details' }), development, async (url, options) => {
+    assert.equal(url, 'http://gateway.test/api/v1/chat/completions');
+    assert.equal(options.headers.Authorization, 'Bearer dev-only');
+    assert.equal(JSON.parse(options.body).model, 'openrouter/deepseek/deepseek-v4.1-flash');
+    assert.doesNotMatch(JSON.stringify(options), /must-not-be-used/);
+    return Response.json({ choices: [{ message: { content: '{}' } }] });
+  });
+  assert.equal(response.status, 200);
+});
+
+test('hosted environments never fall back to development credentials', async () => {
+  for (const hosted of [{ NODE_ENV: 'production' }, { VERCEL_ENV: 'production' }, { VERCEL_ENV: 'preview' }]) {
+    const response = await api(req({ image: photo, mode: 'details' }), { ...hosted, AGENTBRIDGE_BASE_URL: 'http://gateway.test/api/v1', AGENTBRIDGE_API_KEY: 'dev-only' }, () => { throw new Error('Must not call gateway'); });
+    assert.equal(response.status, 503);
+  }
 });

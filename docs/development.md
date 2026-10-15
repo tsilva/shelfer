@@ -12,7 +12,7 @@ pnpm secrets:check
 pnpm dev --port auto
 ```
 
-Open the printed loopback URL. The launcher reads only `OPENROUTER_API_KEY` from the existing `shelf-scan` Infisical project (`77d395b6-7a0d-454e-906d-da4b53dc3817`), `dev`, root `/`, into process memory. It never creates a dotenv export. The project is pinned in `.infisical.json`; other app credentials are not read. `pnpm dev:sample` runs without Infisical and supports the illustrated, scripted sample. Alternatively, a process with the key already in its environment can run `pnpm dev:app`.
+Open the printed loopback URL. Development uses AgentBridge at `AGENTBRIDGE_BASE_URL` (default `http://127.0.0.1:8082/api/v1`). The launcher checks access to the pinned `shelf-scan` Infisical project (`77d395b6-7a0d-454e-906d-da4b53dc3817`), `dev`, root `/`, and reads only the optional `AGENTBRIDGE_API_KEY`. Values stay in memory. Missing optional tokens use the gateway's unauthenticated mode; authentication or provider errors stop startup. Inherited OpenRouter keys cannot reach development. `pnpm dev:sample` remains credential-free and offline. `pnpm dev:app` can use an already configured AgentBridge environment. Production and Preview use their own server-only OpenRouter key with `deepseek/deepseek-v4.1-flash`.
 
 All server scripts choose an available port automatically. Keep existing servers running; use a new instance only when needed. A different port creates a different browser origin and a separate local photo library. See the [sample quickstart](../README.md#try-it-locally) or [photo-review guide](usage.md#review-photos) for the next steps.
 

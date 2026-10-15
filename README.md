@@ -50,3 +50,7 @@ Your library lives in this browser's storage, with no account sync or cloud imag
 - [Using Shelfer](docs/usage.md): querying, bulk cataloging, original downloads, locations and storage.
 - [Development](docs/development.md): real-photo setup, secret handling, verification with `pnpm build` and source layout.
 - [Deployment](docs/deployment.md): hosted URLs, Vercel access, domains and production configuration. All deployments require Vercel Authentication because it protects the shared model endpoint.
+
+## Model environments
+
+Development uses AgentBridge with an optional gateway token from the pinned development Infisical project. Production calls OpenRouter directly with its separate `shelfer-production` key and `deepseek/deepseek-v4.1-flash`. See [development](docs/development.md) and [deployment](docs/deployment.md) for the access boundaries and sync setup.
