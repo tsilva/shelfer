@@ -42,6 +42,8 @@ This checks JavaScript syntax and UI wiring, core extraction/streaming/price val
 
 ## Deploy
 
+Open [Shelfer on Vercel](https://shelfer-tau.vercel.app) using your authorized Vercel account.
+
 The GitHub repository is private at [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes are connected to Vercel, and `pnpm build` runs the application checks before deployment. GitHub CI separately verifies pushes and pull requests.
 
 Keep **Vercel Authentication enabled for all deployments**, including production. The model API relies on that access boundary. `OPENROUTER_API_KEY` is a production-only sensitive variable, copied from the named Infisical secret during setup. Preview deployments have no provider key and can use the sample. Rotation requires updating the production variable and redeploying; this is not continuous secret synchronization. Do not disable deployment protection or add public custom domains without an application authentication design.
