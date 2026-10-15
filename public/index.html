@@ -4,26 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f5f4ef">
-  <meta name="description" content="Scan a shelf photo. Check the product and price, then save.">
-  <title>Shelfer · Photo review</title>
+  <meta name="description" content="Confirm a shelf price, compare products and follow prices across stores over time.">
+  <title>Shelfer · Check the price</title>
   <link rel="icon" href="./brand/web-seo/favicon/favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="./brand/web-seo/favicon/favicon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./brand/web-seo/apple-touch-icon.png">
   <link rel="manifest" href="./brand/web-seo/site.webmanifest">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Shelfer">
-  <meta property="og:description" content="Scan a shelf photo. Check the product and price, then save.">
+  <meta property="og:description" content="Confirm a shelf price, compare products and follow prices across stores over time.">
   <meta property="og:image" content="https://shelfer.tsilva.eu/brand/web-seo/og-image-1200x630.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Shelfer grocery carton and matching shelf price tag. Scan. Review. Save.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Shelfer">
-  <meta name="twitter:description" content="Scan a shelf photo. Check the product and price, then save.">
+  <meta name="twitter:description" content="Confirm a shelf price, compare products and follow prices across stores over time.">
   <meta name="twitter:image" content="https://shelfer.tsilva.eu/brand/web-seo/og-image-1200x630.png">
   <meta name="twitter:image:alt" content="Shelfer grocery carton and matching shelf price tag. Scan. Review. Save.">
-  <link rel="stylesheet" href="./styles.css?v=9">
-  <script type="module" src="./app.js?v=9"></script>
+  <link rel="stylesheet" href="./styles.css?v=11">
+  <script type="module" src="./app.js?v=11"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -40,11 +40,13 @@
       <div class="workspace">
         <section class="photo-panel" aria-label="Photo workspace">
           <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          <input id="camera-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
           <div id="empty-photo" class="upload-area">
             <div class="scan-symbol" aria-hidden="true"><svg width="64" height="64" viewBox="0 0 64 64" fill="none"><path d="M22 10H10v12M42 10h12v12M10 42v12h12M54 42v12H42" stroke="currentColor" stroke-width="2"/><rect x="20" y="22" width="24" height="21" rx="3" stroke="currentColor" stroke-width="2"/><path d="m20 36 8-8 8 9 4-4 4 4" stroke="currentColor" stroke-width="2"/><circle cx="39" cy="28" r="2" fill="currentColor"/></svg></div>
-            <h1>Scan a shelf.</h1>
-            <p>Include the products and their price tags.</p>
-            <button class="button primary" id="choose-photo">Add photo <span aria-hidden="true">+</span></button>
+            <h1>Is it a good price?</h1>
+            <p>Take a photo, draw a box, then query saved prices.</p>
+            <button class="button primary" id="take-photo">Take a photo</button>
+            <button class="text-button" id="choose-photo">Choose photos</button>
             <button class="text-button sample-button" id="try-sample">Try a sample →</button>
             <span class="sample-note">Illustrated photo · scripted results</span>
           </div>
@@ -58,42 +60,55 @@
             <div class="options-body" id="photo-options" hidden>
                 <span id="photo-name">Your photo</span>
                 <button id="add-crop" class="text-button">Draw a crop</button>
-                <button class="button quiet" id="analyze-photo">Analyze photo</button>
+                <button class="button quiet" id="analyze-photo">Catalog this photo</button>
                 <button class="text-button" id="rescan-photo">Rescan original</button>
                 <a class="text-button original-link" id="download-original" hidden>Download original</a>
                 <p id="photo-mode" class="photo-mode"></p><span id="timing"></span>
             </div>
             <div class="image-stage" id="image-stage"><img id="source-photo" alt="Uploaded shelf photo"><div id="boxes" class="boxes"></div><div id="draw-box" hidden></div></div>
+            <div id="query-controls" class="query-controls">
+              <p id="query-instruction" role="status">Draw a box around a product and its price tag.</p>
+              <div class="query-actions"><button id="draw-query" class="button quiet">Draw / redraw box</button><button id="submit-query" class="button primary" disabled>Submit query</button></div>
+              <p class="sample-note">Queries read saved observations. Catalog photos separately to grow your price history.</p>
+            </div>
           </div>
         </section>
         <section class="review-panel" aria-label="Detected products">
-          <div class="review-heading"><h2>Review <span id="item-count">0</span></h2><button class="button compact" id="approve-all" disabled>Save all</button></div>
+          <div class="review-heading"><h2><span id="review-title">Query results</span> <span id="item-count">0</span></h2><button class="button compact" id="approve-all" disabled>Save all</button></div>
           <div class="scan-progress"><div id="status" class="status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text">Waiting for a photo</span></div><button class="text-button" id="stop-scan" hidden>Stop</button></div>
           <div id="error-banner" class="error-banner" role="alert" hidden></div>
-          <div id="empty-review" class="empty-review"><p>Only verified product + price tag pairs appear here.</p><p>If nothing appears, try <b>More → Draw a crop</b>.</p></div>
+          <div id="empty-review" class="empty-review"><p>Draw a box, then submit to compare saved prices.</p><p>Only verified product + price tag pairs appear as results.</p></div>
           <div id="items" class="items"></div>
-          <p id="review-footnote" class="review-footnote" hidden>Check the price, size and offer conditions before saving.</p>
+          <p id="review-footnote" class="review-footnote" hidden>Queries read saved observations. Catalog results enter price history only after review and Save.</p>
         </section>
       </div>
     </main>
     <main id="photos-view" hidden>
-      <section class="saved-intro"><div><h1>Photos</h1><p>Originals and scan history, on this device.</p></div></section>
+      <section class="saved-intro"><div><h1>Catalog</h1><p>Store photos now. Catalog them in bulk when ready.</p></div></section>
+      <div class="catalog-toolbar"><button id="catalog-add" class="button quiet">Add photos</button><button id="catalog-sample" class="text-button">Add sample</button><button id="catalog-selected" class="button primary" disabled>Catalog selected</button><button id="catalog-pending" class="text-button" disabled>Resume pending</button><button id="pause-catalog" class="text-button" hidden>Pause cataloging</button></div>
+      <p id="catalog-status" class="location-note" role="status">Store photos now. Select them to catalog when ready.</p>
       <p id="photos-empty" class="saved-empty">Your photos will appear here, even if no products are found.</p>
       <div id="photo-library" class="photo-library"></div>
-      <p class="saved-disclaimer">Stored in this browser. Download originals for a backup; clearing site data removes them.</p>
+      <p class="saved-disclaimer">Cataloging runs while this app is open. Unfinished jobs remain available to resume after reload. Review and Save verified results to make them available to queries. Photos stay in this browser; download originals for a backup.</p>
     </main>
     <main id="saved-view" hidden>
-      <section class="saved-intro"><div><h1>Saved</h1><p>On this device.</p></div><button class="button quiet compact" id="export-items" disabled hidden>Export</button></section>
+      <section class="saved-intro"><div><h1>Price history</h1><p>Products, stores and prices over time. On this device.</p></div><button class="button quiet compact" id="export-items" disabled hidden>Export</button></section>
       <div id="saved-empty" class="saved-empty"><h2>No saved items yet.</h2><p>Review a crop and tap Save.</p><button class="button primary" id="back-capture">Scan a photo</button></div>
       <div id="saved-items" class="saved-grid"></div>
       <p class="saved-disclaimer">Prices recorded from your photos, with their import dates and store provenance.</p>
     </main>
     <nav class="tabs" aria-label="Workspace">
-      <button class="tab active" id="capture-tab" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M7 8h10v8H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Scan</button>
-      <button class="tab" id="photos-tab" aria-pressed="false">▧ Photos</button>
-      <button class="tab" id="saved-tab" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Saved <span id="saved-count">0</span></button>
+      <button class="tab active" id="capture-tab" aria-pressed="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M7 8h10v8H7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Query</button>
+      <button class="tab" id="photos-tab" aria-pressed="false">▧ Catalog</button>
+      <button class="tab" id="saved-tab" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>History <span id="saved-count">0</span></button>
     </nav>
   </div>
+  <dialog id="comparison-dialog" class="comparison-dialog" aria-labelledby="comparison-title">
+    <div class="dialog-heading"><h2 id="comparison-title">Compare prices</h2><button id="close-comparison" class="text-button">Close</button></div>
+    <div id="comparison-body"></div>
+    <button id="save-comparison" class="button quiet">Save price to history</button>
+    <button id="open-query-catalog" class="button quiet">Open photo in Catalog</button>
+  </dialog>
   <dialog id="location-dialog" class="location-dialog">
     <div class="dialog-heading"><h2>Choose a store</h2><button id="close-location" class="text-button">Close</button></div>
     <p id="location-scope" class="location-note">For this photo and its saved items.</p>

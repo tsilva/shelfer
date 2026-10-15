@@ -8,7 +8,9 @@ Cloudflare manages the `tsilva.eu` DNS zone. The `shelfer` record is a DNS-only 
 
 The GitHub repository is private at [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes are connected to Vercel, and `pnpm build` runs the application checks before deployment. GitHub CI separately verifies pushes and pull requests.
 
-Keep **Vercel Authentication enabled for all deployments**, including production. The model API relies on that access boundary. `OPENROUTER_API_KEY` is a production-only sensitive variable, copied from the named Infisical secret during setup. Preview deployments have no provider key and can use the sample. Rotation requires updating the production variable and redeploying; this is not continuous secret synchronization. Do not disable deployment protection or add public custom domains without an application authentication design.
+Keep **Vercel Authentication enabled for all deployments**, including production. Crop verification and explicit photo cataloging use the protected `/api/analyze` endpoint. Price comparisons use only browser-local saved observations; there is no retailer-search endpoint or additional provider configuration. Catalog queues are browser-side: background work continues while the app is open, and interrupted jobs can be resumed explicitly later. They are not hosted background workers.
+
+`OPENROUTER_API_KEY` is a production-only sensitive variable copied from the named Infisical secret during setup. Preview deployments without that key can use scripted sample queries and cataloging, and can compare existing saved observations. Rotation requires updating the production variable and redeploying; this is not continuous secret synchronization. Do not disable deployment protection or add public custom domains without an application authentication design.
 
 With an authenticated Vercel CLI, link explicitly to the existing project before deploying:
 

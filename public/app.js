@@ -1,7 +1,16 @@
-import { MODEL, normalizeDetection, mapDetectionToPhoto, detectionRegions, normalizePairedDetection, verifiedPair, visiblePairs, overlap, jsonLines, consumeSSE, normalizeDetails, parseJSON, parseAmount, visualVector, suggestMatch } from './core.js?v=9';
-import { PIPELINE_VERSION } from './prompts.js?v=9';
-import { LOCATIONS, proximityChoice, canApplyProximity } from './locations.js?v=9';
-import { openLibrary, putRecords, scanSnapshot, retagBatch } from './library.js?v=9';
+import { MODEL, normalizeDetection, mapDetectionToPhoto, detectionRegions, normalizePairedDetection, verifiedPair, visiblePairs, overlap, jsonLines, consumeSSE, normalizeDetails, parseJSON, parseAmount, visualVector, suggestMatch } from './core.js?v=11';
+import { PIPELINE_VERSION } from './prompts.js?v=11';
+import { LOCATIONS, proximityChoice, canApplyProximity } from './locations.js?v=11';
+import { openLibrary, putRecords, scanSnapshot, retagBatch } from './library.js?v=11';
+import { productKey, priceMetric, comparisonRows, buyGuidance, productHistory } from './comparison.js?v=11';
+import { latestCatalog, pendingCatalog, catalogOutcome, catalogLabel } from './workflow.js?v=11';
+
+let comparison = null;
+const catalogQueue = [];
+let catalogRunning = null, catalogPaused = true, catalogPreparing = false;
+const catalogSelection = new Set();
+const money = details => `${currencySymbol(details.currency)}${Number(details.price).toFixed(2)}`;
+const observedDate = value => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Date unknown';
 
 const $ = id => document.getElementById(id);
 const state = { aiReady: false, captures: [], active: null, approved: [], jobs: [], running: 0, view: 'capture', edits: new Map(), draw: null, db: null, scans: [], photos: [], locations: [], batchLocations: new Map(), defaultLocationId: null, defaultLocationMethod: 'manual', locationRevision: 0, pickerBatchId: null, pickerPhotoId: null, pendingUpload: false, proximity: null, originalUrl: null };
@@ -55,8 +64,8 @@ function renderLocationResults() {
     button.append(node('strong', '', location.name), node('span', '', location.address));
     if (distances.has(location.id)) { const d = distances.get(location.id); button.append(node('span', '', `${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'} away · current position`)); }
     button.onclick = async () => {
-      const upload = state.pendingUpload;
-      try { await assignLocation(location.id, state.pickerBatchId, 'manual', $('apply-batch').checked ? null : state.pickerPhotoId); $('location-dialog').close(); state.pendingUpload = false; if (upload) $('file-input').click(); }
+      const upload = state.pendingUpload, camera = state.pendingCamera;
+      try { await assignLocation(location.id, state.pickerBatchId, 'manual', $('apply-batch').checked ? null : state.pickerPhotoId); $('location-dialog').close(); state.pendingUpload = false; if (upload) { state.pendingCamera = false; $(camera ? 'camera-input' : 'file-input').click(); } }
       catch { toast('Could not save the store. Try again.'); }
     }; list.append(button);
   }
@@ -76,7 +85,7 @@ async function assignLocation(locationId, batchId = null, method = 'manual', pho
     }
     state.defaultLocationId = locationId; state.defaultLocationMethod = method;
   });
-  renderLocation(); renderSaved(); renderPhotos();
+  renderLocation(); renderSaved(); renderPhotos(); if (comparison) renderComparison();
 }
 async function useNearby(automatic = false) {
   if (!navigator.geolocation) { if (!automatic) toast('Location is unavailable. Choose a store manually.'); return; }
@@ -96,22 +105,93 @@ function downloadOriginal(photo) {
 }
 function renderPhotos() {
   const list = $('photo-library'); list.replaceChildren(); $('photos-empty').hidden = state.photos.length > 0;
+  const pending = pendingCatalog(state.scans).length;
+  $('catalog-status').textContent = catalogRunning ? 'Cataloging in background. You can keep querying photos.' : pending ? `${pending} catalog job${pending === 1 ? '' : 's'} ready to resume.` : 'Store photos now. Select them to catalog when ready.';
+  $('catalog-selected').disabled = !catalogSelection.size;
+  $('catalog-pending').disabled = !pending || Boolean(catalogRunning);
+  $('pause-catalog').hidden = !catalogRunning;
   for (const photo of [...state.photos].sort((a,b) => b.addedAt.localeCompare(a.addedAt))) {
-    const scans = state.scans.filter(s => s.photoId === photo.id).sort((a,b) => b.scannedAt.localeCompare(a.scannedAt)), latest = scans[0];
+    const scans = state.scans.filter(s => s.photoId === photo.id).sort((a,b) => b.scannedAt.localeCompare(a.scannedAt)), latest = scans[0], catalog = latestCatalog(photo.id, scans);
     const card = node('article', 'library-card'), img = node('img', 'library-preview'); img.src = photo.source; img.alt = photo.name;
-    card.append(img, node('h2', '', photo.name), node('p', '', photo.demo ? 'Illustrated sample' : photo.original ? 'Original file preserved' : 'Older import · resized preview only'));
-    card.append(node('p', '', `Imported ${new Date(photo.addedAt).toLocaleString()} · ${scans.length} scan${scans.length === 1 ? '' : 's'}`));
+    const choice = node('label', 'catalog-choice'), checkbox = node('input'); checkbox.type = 'checkbox'; checkbox.checked = catalogSelection.has(photo.id);
+    checkbox.setAttribute('aria-label', `Select ${photo.name} for cataloging`);
+    checkbox.onchange = () => { if (checkbox.checked) catalogSelection.add(photo.id); else catalogSelection.delete(photo.id); $('catalog-selected').disabled = !catalogSelection.size; };
+    choice.append(checkbox, node('span', '', 'Select for cataloging'));
+    card.append(choice, img, node('h2', '', photo.name), node('p', '', photo.demo ? 'Illustrated sample' : photo.original ? 'Original file preserved' : 'Older import · resized preview only'));
+    card.append(node('p', '', `Imported ${new Date(photo.addedAt).toLocaleString()} · ${scans.length} scan${scans.length === 1 ? '' : 's'}`), node('p', 'catalog-state', catalogLabel(catalog, catalogRunning)));
     if (latest) {
       const store = node('button', 'text-button provenance-button', locationName(latest.locationId)); store.setAttribute('aria-label', `Change store for ${photo.name}`); store.onclick = () => showLocationPicker(latest.batchId, false, photo.id); card.append(store);
-      const actions = node('div', 'library-actions'), open = node('button', 'text-button', 'Open photo'); open.onclick = () => openScan(latest.id); actions.append(open);
-      if (photo.original) { const original = node('button', 'text-button', 'Download original'); original.onclick = () => downloadOriginal(photo); actions.append(original); const rescan = node('button', 'text-button', 'Rescan'); rescan.onclick = () => rescanOriginal(latest.id); actions.append(rescan); }
+      const actions = node('div', 'library-actions'), query = node('button', 'text-button', 'Query this photo'); query.onclick = () => queryPhoto(latest.id); actions.append(query);
+      const process = node('button', 'text-button', catalog && ['queued', 'running', 'paused'].includes(catalog.catalogStatus) ? 'Resume cataloging' : 'Catalog photo');
+      process.disabled = catalog?.id === catalogRunning; process.onclick = () => queueCatalogPhotos([photo.id]); actions.append(process);
+      if (catalog && visiblePairs(catalog.items || []).length) { const review = node('button', 'text-button', 'Review catalog results'); review.onclick = () => openScan(catalog.id); actions.append(review); }
+      if (photo.original) { const original = node('button', 'text-button', 'Download original'); original.onclick = () => downloadOriginal(photo); actions.append(original); }
       card.append(actions);
-      const history = node('details'), summary = node('summary', '', 'Scan history'); history.append(summary);
-      for (const scan of scans) { const button = node('button', 'text-button provenance-button', `${new Date(scan.scannedAt).toLocaleString()} · ${visiblePairs(scan.items || []).length} pairs · ${locationName(scan.locationId)}`); button.onclick = () => openScan(scan.id); history.append(button, node('br')); } card.append(history);
+      const history = node('details'), summary = node('summary', '', 'Processing history'); history.append(summary);
+      for (const scan of scans) { const button = node('button', 'text-button provenance-button', `${scan.purpose || 'catalog'} · ${new Date(scan.scannedAt).toLocaleString()} · ${visiblePairs(scan.items || []).length} pairs · ${locationName(scan.locationId)}`); button.onclick = () => openScan(scan.id); history.append(button, node('br')); } card.append(history);
     }
     list.append(card);
   }
 }
+
+async function queryPhoto(scanId) {
+  try {
+    const scan = state.scans.find(s => s.id === scanId), photo = state.photos.find(p => p.id === scan?.photoId);
+    if (!scan || !photo) return;
+    await makeCapture(photo.source, photo.name, photo.id, photo.demo, { purpose: 'query', batchId: scan.batchId, locationId: scan.locationId, locationMethod: scan.locationMethod, capturedAt: scan.capturedAt });
+  } catch { toast('Could not open this photo for a query.'); }
+}
+
+async function queueCatalogPhotos(photoIds) {
+  if (catalogPreparing) return;
+  catalogPreparing = true;
+  try {
+    for (const photoId of photoIds) {
+      const photo = state.photos.find(p => p.id === photoId), latest = [...state.scans].filter(s => s.photoId === photoId).sort((a,b) => b.scannedAt.localeCompare(a.scannedAt))[0];
+      if (!photo || !latest) continue;
+      const previous = latestCatalog(photoId, state.scans);
+      if (previous && ['queued', 'running', 'paused'].includes(previous.catalogStatus)) { if (previous.id !== catalogRunning && !catalogQueue.includes(previous.id)) catalogQueue.push(previous.id); continue; }
+      const capture = await makeCapture(photo.source, photo.name, photo.id, photo.demo, { activate: false, purpose: 'catalog', catalogStatus: 'queued', batchId: latest.batchId, locationId: latest.locationId, locationMethod: latest.locationMethod, capturedAt: latest.capturedAt });
+      catalogQueue.push(capture.id);
+    }
+    catalogSelection.clear(); catalogPaused = false; renderPhotos(); void runCatalogQueue();
+  } catch { toast('Could not queue these photos. Stored originals remain available.'); }
+  finally { catalogPreparing = false; renderPhotos(); }
+}
+
+async function runCatalogQueue() {
+  if (catalogRunning || catalogPaused) return;
+  const id = catalogQueue.shift(); if (!id) { renderPhotos(); return; }
+  catalogRunning = id;
+  let capture;
+  try {
+    capture = state.captures.find(c => c.id === id);
+    if (!capture) {
+      const scan = state.scans.find(s => s.id === id), photo = state.photos.find(p => p.id === scan?.photoId);
+      if (!scan || !photo) throw new Error('Stored photo is unavailable.');
+      capture = await makeCapture(photo.source, photo.name, photo.id, photo.demo, { saved: scan, activate: false });
+    }
+    capture.cached = false; capture.catalogStatus = 'running'; capture.scannedAt = new Date().toISOString(); await persistCapture(capture); renderPhotos();
+    if (catalogPaused) { capture.catalogStatus = 'paused'; await persistCapture(capture); return; }
+    await startScan(capture);
+    while (capture.items.some(i => i.status === 'queued' || i.status === 'processing')) await wait(100);
+    capture.catalogStatus = catalogOutcome(capture, state.approved); await persistCapture(capture);
+  } catch (error) {
+    if (capture) { capture.catalogStatus = 'failed'; banner(capture, error.message); await persistCapture(capture); }
+    toast('Cataloging could not finish. The photo is still stored for later.');
+  } finally {
+    catalogRunning = null; renderPhotos();
+    if (!catalogPaused) void runCatalogQueue();
+  }
+}
+
+async function pauseCatalog() {
+  catalogPaused = true;
+  const capture = state.captures.find(c => c.id === catalogRunning);
+  if (capture) { capture.catalogStatus = 'paused'; stopCapture(capture); await persistCapture(capture); }
+  renderPhotos();
+}
+
 async function openScan(scanId) {
   try {
     let capture = state.captures.find(c => c.id === scanId);
@@ -124,14 +204,8 @@ async function openScan(scanId) {
   } catch { toast('Could not open the stored photo.'); }
 }
 async function rescanOriginal(scanId) {
-  try {
-    const scan = state.scans.find(s => s.id === scanId), photo = state.photos.find(p => p.id === scan?.photoId);
-    if (!photo?.original) { toast('The original is unavailable for this older import. Add the original file again.'); return; }
-    const url = URL.createObjectURL(photo.original);
-    let source; try { source = resizedImage(await readImage(url)); } finally { URL.revokeObjectURL(url); }
-    const capture = await makeCapture(source, photo.name, photo.id, false, { batchId: scan.batchId, locationId: scan.locationId, locationMethod: scan.locationMethod, capturedAt: photo.addedAt });
-    await persistCapture(capture); startScan(capture);
-  } catch { toast('Could not start a new scan. The original and previous scans remain saved.'); }
+  const scan = state.scans.find(s => s.id === scanId);
+  if (scan) { setView('photos'); await queueCatalogPhotos([scan.photoId]); }
 }
 async function dbRequest(store, method, value) {
   if (!state.db) throw new Error('Browser storage is unavailable.');
@@ -181,8 +255,12 @@ async function digest(blob) {
 function setView(view) {
   state.view = view;
   $('capture-view').hidden = view !== 'capture'; $('saved-view').hidden = view !== 'saved'; $('photos-view').hidden = view !== 'photos';
-  for (const [id, v] of [['capture-tab', 'capture'], ['photos-tab', 'photos'], ['saved-tab', 'saved']]) { $(id).classList.toggle('active', view === v); $(id).setAttribute('aria-pressed', String(view === v)); }
+  renderTabs();
   if (view === 'saved') renderSaved(); if (view === 'photos') renderPhotos();
+}
+function renderTabs() {
+  const view = state.view === 'capture' && activeCapture()?.purpose === 'catalog' ? 'photos' : state.view;
+  for (const [id, v] of [['capture-tab', 'capture'], ['photos-tab', 'photos'], ['saved-tab', 'saved']]) { $(id).classList.toggle('active', view === v); $(id).setAttribute('aria-pressed', String(view === v)); }
 }
 function renderSaved() {
   $('saved-count').textContent = state.approved.length;
@@ -190,7 +268,14 @@ function renderSaved() {
   const pending = state.captures.flatMap(c => visiblePairs(c.items)).filter(i => !i.approved).length;
   $('back-capture').textContent = pending ? `Review ${pending} item${pending === 1 ? '' : 's'}` : 'Scan a photo';
   const container = $('saved-items'); container.replaceChildren();
-  for (const record of [...state.approved].sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))) {
+  const groups = new Map();
+  for (const record of [...state.approved].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))) {
+    const key = `${Boolean(record.demo)}:${record.details.currency}:${productKey(record.details)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(record);
+  }
+  for (const records of groups.values()) {
+    const record = records[0];
     const card = node('article', 'saved-card');
     const imageWrap = node('div', 'saved-image'), img = node('img'); img.src = record.thumbnail; img.alt = record.details.name; imageWrap.append(img);
     const body = node('div', 'saved-card-body'); body.append(node('h3', '', record.details.name));
@@ -201,12 +286,16 @@ function renderSaved() {
     if (record.labelImage) { const evidence=node('img','saved-label'); evidence.src=record.labelImage; evidence.alt=`Saved price label for ${record.details.name}`; body.append(evidence); }
     if (record.scanId) { const provenance = node('button', 'text-button provenance-button', 'Source photo · change store'); provenance.onclick = () => openScan(record.scanId); body.append(provenance); }
     if (record.demo) body.append(node('span', 'demo-badge', 'ILLUSTRATED SAMPLE'));
+    const compare = node('button', 'text-button', 'Compare prices');
+    compare.onclick = () => openComparison({ demo: record.demo, locationId: record.locationId }, record, true);
+    body.append(compare, historySection(records));
     card.append(imageWrap, body); container.append(card);
   }
 }
 function renderStrip() {
-  const strip = $('photo-strip'); strip.replaceChildren(); strip.hidden = state.captures.length < 2;
-  state.captures.forEach((capture, index) => {
+  const captures = state.captures.filter(c => c.purpose === activeCapture()?.purpose);
+  const strip = $('photo-strip'); strip.replaceChildren(); strip.hidden = captures.length < 2;
+  captures.forEach((capture, index) => {
     const button = node('button', `photo-chip${capture.id === state.active ? ' active' : ''}`); button.title = capture.name; button.setAttribute('aria-label', `Photo ${index + 1}: ${capture.name}`); button.setAttribute('aria-pressed', String(capture.id === state.active));
     const img = node('img'); img.src = capture.source; img.alt = ''; button.append(img, node('span', '', String(index + 1)));
     button.onclick = () => activate(capture); strip.append(button);
@@ -214,7 +303,7 @@ function renderStrip() {
 }
 function activate(capture) {
   state.active = capture.id; state.draw = null; $('image-stage').classList.remove('drawing'); $('draw-box').hidden = true;
-  document.body.classList.add('has-photo'); showPhoto(false);
+  document.body.classList.add('has-photo'); showPhoto(true);
   $('empty-photo').hidden = true; $('photo-content').hidden = false;
   $('source-photo').src = capture.source; $('source-photo').alt = capture.name; $('photo-name').textContent = capture.demo ? 'Sample photo' : `Photo ${state.captures.indexOf(capture) + 1}`; $('photo-name').title = capture.name; renderLocation();
   if (state.originalUrl) URL.revokeObjectURL(state.originalUrl);
@@ -222,26 +311,29 @@ function activate(capture) {
   $('download-original').hidden = !photo?.original; $('rescan-photo').hidden = !photo?.original;
   if (photo?.original) { state.originalUrl = URL.createObjectURL(photo.original); $('download-original').href = state.originalUrl; $('download-original').download = photo.name; }
   $('error-banner').textContent = capture.error || ''; $('error-banner').hidden = !capture.error;
-  renderStrip(); renderItems(); renderBoxes(); renderStatus();
+  renderTabs(); renderStrip(); renderItems(); renderBoxes(); renderStatus();
+  if (capture.purpose === 'query' && !capture.queryBox) startDrawing(null, false);
 }
 function renderStatus() {
   const c = activeCapture(); if (!c) return;
   const visible = visiblePairs(c.items), completed = visible.filter(i => i.status === 'ready' || i.approved);
   const pending = c.items.filter(i => !i.rejected && (i.status === 'queued' || i.status === 'processing'));
   const busy = c.detecting || pending.length > 0;
-  let text = c.cached ? 'Ready to review' : c.detecting ? c.detectionStage || 'Finding product + price tag pairs…' : pending.length ? `Checking product + price crops · ${pending.length} pending` : visible.length ? `${completed.length} pair${completed.length === 1 ? '' : 's'} ready to review` : c.started ? 'No confident product + price tag pairs found' : 'Photo ready · include a product and its price tag';
+  let text = c.cached ? 'Ready to review' : c.detecting ? c.detectionStage || 'Finding product + price tag pairs…' : pending.length ? `Checking product + price crops · ${pending.length} pending` : visible.length ? `${completed.length} pair${completed.length === 1 ? '' : 's'} ready to review` : c.started ? 'No confident product + price tag pairs found' : 'Draw a box, then submit your query';
   if (c.stopped) text = 'Stopped · confirmed pairs remain available';
   else if (c.error && !busy) text = visible.length ? 'Analysis incomplete · confirmed pairs remain available' : 'Analysis could not finish · retry or draw a combined crop';
   if (c.demo) text = 'Sample · ' + text;
   $('status-text').textContent = text; $('status').className = `status${busy ? ' busy' : c.error ? ' failed' : visible.length ? ' done' : ''}`;
   $('item-count').textContent = visible.length;
+  $('review-title').textContent = c.purpose === 'catalog' ? 'Catalog review' : 'Query results';
   $('empty-review').hidden = visible.length > 0 || busy; $('review-footnote').hidden = !visible.length;
-  $('approve-all').hidden = visible.filter(i => i.status === 'ready' && !i.approved && !state.edits.has(i.id)).length < 2;
+  $('approve-all').hidden = c.purpose !== 'catalog' || visible.filter(i => i.status === 'ready' && !i.approved && !state.edits.has(i.id)).length < 2;
   $('approve-all').disabled = !visible.some(i => i.status === 'ready' && !i.approved && !state.edits.has(i.id) && i.details.name.trim());
   $('rescan-photo').disabled = busy;
-  $('stop-scan').hidden = !busy; $('analyze-photo').disabled = busy || c.cached;
-  $('analyze-photo').firstChild.textContent = c.cached ? 'Photo restored ' : c.started ? 'Detect more pairs ' : 'Analyze photo ';
+  $('stop-scan').hidden = !busy; $('analyze-photo').disabled = busy;
+  $('analyze-photo').textContent = 'Catalog this photo';
   $('timing').textContent = c.cached ? 'Exact photo cache' : c.firstCropMs !== null ? `${c.demo ? 'Sample · ' : ''}first confirmed crop ${shortTime(c.firstCropMs)}` : '';
+  renderQuery();
   $('photo-mode').textContent = c.demo ? 'Illustrated sample with scripted product + price tag pairs.' : 'Only crops containing a product and its matching price tag are shown. Unmatched or uncertain candidates are omitted.';
 }
 function renderBoxes() {
@@ -301,11 +393,13 @@ function itemCard(capture, item) {
   const summary = node('div', 'product-summary');
   summary.append(node('h3', '', item.details.name || item.label || 'Product name needed'));
   const amount = parseAmount(item.details.price), unitAmount = parseAmount(item.details.unit_price);
+  const metric = priceMetric(item.details);
   const line = node('div', 'product-price');
   line.append(node('strong', '', amount === null ? 'Price unreadable' : `${currencySymbol(item.details.currency)}${amount.toFixed(2)}`));
-  const size = [item.details.size, unitAmount === null ? '' : `${currencySymbol(item.details.currency)}${unitAmount.toFixed(2)}/${item.details.unit_basis || 'unit'}`].filter(Boolean);
+  const size = [item.details.size, metric ? `${currencySymbol(item.details.currency)}${metric.value.toFixed(2)}/${metric.basis}` : unitAmount === null ? '' : `${currencySymbol(item.details.currency)}${unitAmount.toFixed(2)}/${item.details.unit_basis || 'unit'}`].filter(Boolean);
   if (size.length) line.append(node('span', '', size.join(' · ')));
   summary.append(line); summary.hidden = editing; main.append(summary);
+  if (metric && unitAmount !== null && Math.abs(metric.value - unitAmount) > .02 && item.details.unit_basis?.toLowerCase() === metric.basis.toLowerCase()) main.append(node('p', 'item-meta', `Unit price calculated from this pack. The label was read as ${currencySymbol(item.details.currency)}${unitAmount.toFixed(2)}/${item.details.unit_basis}; check the details.`));
   const offer = node('p', 'offer-note', values.offer_note); offer.hidden = !values.offer_note; main.append(offer);
   if (item.suggestion && !item.approved) main.append(node('p', 'match-hint', `Looks similar to “${item.suggestion.name}”. Check the identity.`));
   if (item.error) main.append(node('div', 'item-error', item.error));
@@ -338,35 +432,110 @@ function itemCard(capture, item) {
   footer.append(edit);
   if (item.status === 'error' && !item.approved) { const retry = node('button', 'text-button', 'Retry AI'); retry.onclick = async () => { if (capture.demo || await checkConnection()) enqueue(capture, item); else toast('Photo analysis is temporarily unavailable. Please try again later.'); }; footer.append(retry); }
   const saved = item.approved && !editing;
-  const save = node('button', saved ? 'approved-badge' : 'approve-button', saved ? '✓ Saved' : 'Save ✓'); save.disabled = busy || saved;
-  save.onclick = () => approveItem(capture, item, state.edits.get(item.id)); footer.append(save); card.append(footer);
+  if (!editing) {
+    const compare = node('button', 'approve-button', 'Compare saved prices'); compare.disabled = busy;
+    compare.onclick = () => openComparison(capture, item); footer.append(compare);
+  }
+  const save = node('button', saved ? 'approved-badge' : 'text-button', saved ? '✓ Saved' : editing ? item.approved ? 'Save changes' : 'Apply changes' : 'Save'); save.disabled = busy || saved;
+  save.hidden = capture.purpose !== 'catalog' && !editing;
+  save.onclick = async () => {
+    if (editing && !item.approved) {
+      const details = validatedDetails(state.edits.get(item.id)); if (!details) return;
+      item.details = details; state.edits.delete(item.id); updateItem(capture, item); await persistCapture(capture);
+    } else approveItem(capture, item, state.edits.get(item.id));
+  }; footer.append(save); card.append(footer);
   return card;
 }
 
 async function approveItem(capture, item, editedDetails) {
+  if (capture.purpose !== 'catalog' && !item.approved) return;
   if ((item.approved && !editedDetails) || !visiblePairs([item]).length || item.status === 'queued' || item.status === 'processing') return;
-  const values = editedDetails || item.details;
-  if (!values.name.trim()) { toast('Give this item a product name before saving.'); return; }
-  if (values.price !== null && parseAmount(values.price) === null) { toast('Enter a valid price, or leave it blank if unreadable.'); return; }
-  if (values.unit_price !== null && parseAmount(values.unit_price) === null) { toast('The unit price must be a valid amount or blank.'); return; }
-  if (!/^[A-Z]{3}$/.test(values.currency)) { toast('Use a three-letter currency code, for example EUR.'); return; }
-  const details = normalizeDetails(values);
+  const details = validatedDetails(editedDetails || item.details); if (!details) return;
   const record = { id: item.id, details: { ...details }, thumbnail: item.thumbnail, label_bbox:item.label_bbox, pairVerified:item.pairVerified, vector: item.vector, bbox: item.bbox, product_bbox: item.product_bbox, scanId: capture.id, photoId: capture.hash, photoHash: capture.hash, photoName: capture.name, capturedAt: capture.capturedAt, approvedAt: new Date().toISOString(), locationId: capture.locationId || null, location: locationName(capture.locationId), demo: capture.demo, model: capture.demo ? 'scripted sample' : MODEL };
   try { await write(async () => { record.locationId = capture.locationId || null; record.location = locationName(capture.locationId); await putRecords(state.db, { approved: [record] }); }); } catch { toast('Could not save in this browser. Your edits are still open.'); return; }
   item.details = details; state.edits.delete(item.id);
   state.approved = state.approved.filter(r => r.id !== record.id); state.approved.push(record); item.approved = true; item.dirty = false;
-  renderSaved(); updateItem(capture, item); await persistCapture(capture); toast('Saved on this device.');
+  if (capture.purpose === 'catalog' && capture.catalogStatus !== 'running') capture.catalogStatus = catalogOutcome(capture, state.approved);
+  renderSaved(); updateItem(capture, item); if (comparison) renderComparison(); await persistCapture(capture); toast('Added to price history on this device.');
+}
+
+function validatedDetails(values) {
+  if (!values.name.trim()) { toast('Give this item a product name first.'); return null; }
+  if (values.price !== null && parseAmount(values.price) === null) { toast('Enter a valid price, or leave it blank if unreadable.'); return null; }
+  if (values.unit_price !== null && parseAmount(values.unit_price) === null) { toast('The unit price must be a valid amount or blank.'); return null; }
+  if (!/^[A-Z]{3}$/.test(values.currency)) { toast('Use a three-letter currency code, for example EUR.'); return null; }
+  return normalizeDetails(values);
+}
+
+function historySection(records) {
+  const section = node('details', 'price-history');
+  const places = new Set(records.map(r => r.locationId || r.location)).size;
+  section.append(node('summary', '', `Price history · ${records.length} observation${records.length === 1 ? '' : 's'} · ${places} location${places === 1 ? '' : 's'}`));
+  if (!records.length) { section.append(node('p', 'item-meta', 'Save a confirmed price to start its history.')); return section; }
+  const table = node('table'), head = node('thead'), headings = node('tr');
+  for (const label of ['Observed', 'Store', 'Price']) headings.append(node('th', '', label)); head.append(headings); table.append(head);
+  const body = node('tbody');
+  for (const record of records) {
+    const row = node('tr');
+    row.append(node('td', '', observedDate(record.capturedAt)), node('td', '', record.locationId ? locationName(record.locationId) : record.location || 'Store not set'), node('td', '', record.details.price === null ? 'Unknown' : money(record.details)));
+    if (record.details.offer_note) row.lastChild.append(node('small', '', record.details.offer_note));
+    body.append(row);
+  }
+  table.append(body); section.append(table, node('p', 'item-meta', 'Dates are photo import times. Saved prices are observations, not current availability.'));
+  return section;
+}
+
+function openComparison(capture, item, saved = false) {
+  comparison = { capture, item, saved };
+  if (!$('comparison-dialog').open) $('comparison-dialog').showModal();
+  renderComparison();
+}
+
+function renderComparison() {
+  if (!comparison) return;
+  const { capture, item, saved } = comparison;
+  const details = item.details;
+  $('comparison-title').textContent = details.name;
+  const body = $('comparison-body'); body.replaceChildren();
+  const photo = node('div', 'comparison-product'), img = node('img'); img.src = item.thumbnail; img.alt = `Confirmed product and price: ${details.name}`;
+  const summary = node('div'); summary.append(node('strong', 'saved-price', details.price === null ? 'Price unreadable' : money(details)), node('p', 'item-meta', [details.brand, details.size, locationName(capture.locationId)].filter(Boolean).join(' · ')));
+  photo.append(img, summary); body.append(photo);
+  const records = state.approved.map(r => ({ ...r, location: r.locationId ? locationName(r.locationId) : r.location }));
+  const rows = comparisonRows(details, records, { demo: capture.demo, excludeId: item.id });
+  const guidance = buyGuidance({ ...details, observedAt: item.capturedAt || capture.capturedAt }, rows), verdict = node('div', `buy-guidance ${guidance.tone}`);
+  verdict.setAttribute('role', 'status'); verdict.append(node('h3', '', guidance.title), node('p', '', guidance.reason)); body.append(verdict);
+  if (details.offer_note) body.append(node('p', 'offer-note', details.offer_note));
+  body.append(node('p', 'item-meta', capture.demo ? 'Illustrated sample · saved sample observations only.' : 'Compared with your saved observations on this device.'), node('h3', '', 'Saved price matches'));
+  const metric = priceMetric(details);
+  body.append(node('p', 'item-meta', metric ? `Ranked by price per ${metric.basis}. Pack prices are also shown. Similar products may differ in ingredients or quality.` : 'Exact packs are ranked by price. Other pack sizes need a comparable unit price.'));
+  if (!rows.length) body.append(node('p', 'comparison-empty', 'No saved matches yet. Catalog photos from other stores to build comparisons.'));
+  for (const row of rows) {
+    const result = node('article', 'price-match');
+    result.append(node('span', `match-kind ${row.match}`, row.match === 'exact' ? 'Exact product & pack' : 'Similar product · check differences'));
+    result.append(node('h4', '', row.details.name), node('p', '', `${money(row.details)} · ${row.details.size} · ${row.store}`));
+    const unitText = row.metric ? `${currencySymbol(details.currency)}${row.metric.value.toFixed(2)}/${row.metric.basis}` : '';
+    result.append(node('p', 'item-meta', [unitText, row.rankPrice === null ? 'Pack not comparable' : '', `Saved observation · ${observedDate(row.observedAt)}`].filter(Boolean).join(' · ')));
+    if (row.saving > .005) result.append(node('p', 'saving', `${currencySymbol(details.currency)}${row.saving.toFixed(2)} lower per ${row.rankBasis} when observed`));
+    if (row.details.offer_note) result.append(node('p', 'offer-note', row.details.offer_note));
+    body.append(result);
+  }
+  const history = historySection(productHistory(details, records, capture.demo)); history.open = true; body.append(history);
+  const save = $('save-comparison'); save.hidden = saved || capture.purpose !== 'catalog'; save.disabled = item.approved; save.textContent = item.approved ? '✓ Added to history' : 'Save price to history';
+  save.onclick = () => approveItem(capture, item);
+  $('open-query-catalog').hidden = saved || capture.purpose !== 'query';
 }
 
 async function persistCapture(capture) {
   if (!capture.hash || !state.db) return;
-  try { await write(async () => { const data = scanSnapshot(capture, PIPELINE_VERSION); await putRecords(state.db, { scans: [data] }); replaceScan(data); }); }
+  try { await write(async () => { const data = scanSnapshot(capture, PIPELINE_VERSION); await putRecords(state.db, { scans: [data] }); replaceScan(data); }); if (state.view === 'photos') renderPhotos(); }
   catch { toast('This scan could not be saved. Keep this tab open and download the original.'); }
 }
 
 async function makeCapture(source, name, hash, demo = false, options = {}) {
   const image = await readImage(source), saved = options.saved;
   const capture = { id: saved?.id || newId(), hash, source, image, name, demo, batchId: options.batchId || saved?.batchId || newId(), locationId: options.locationId || saved?.locationId || null, locationMethod: options.locationMethod || saved?.locationMethod || 'manual', capturedAt: options.capturedAt || saved?.capturedAt || new Date().toISOString(), scannedAt: saved?.scannedAt || new Date().toISOString(), items: [], started: false, detecting: false, stopped: false, selected: null, firstCropMs: null, error: '', controller: new AbortController(), generation: 0 };
+  capture.purpose = options.purpose || saved?.purpose || (saved?.completed ? 'catalog' : 'query');
+  capture.catalogStatus = options.catalogStatus || saved?.catalogStatus || null; capture.queryBox = null;
   if (saved) {
     capture.cached = Boolean(saved.completed); capture.started = true; capture.fallbackUsed = Boolean(saved.fallbackUsed);
     capture.items = visiblePairs(saved.items || []).map(item => ({ ...item, cached: true, approved: state.approved.some(r => r.id === item.id), status: 'ready', controller: new AbortController() }));
@@ -383,7 +552,7 @@ async function makeCapture(source, name, hash, demo = false, options = {}) {
       state.photos = state.photos.filter(p => p.id !== hash); state.photos.push(storedPhoto); replaceScan(data);
     });
   }
-  state.captures.push(capture); setView('capture'); activate(capture); return capture;
+  state.captures.push(capture); if (options.activate !== false) { setView('capture'); activate(capture); } renderPhotos(); return capture;
 }
 async function handleFiles(files) {
   // Snapshot the batch association before decoding; changing another batch cannot retag an upload.
@@ -400,16 +569,10 @@ async function handleFiles(files) {
     let url;
     try {
       url = URL.createObjectURL(file); const image = await readImage(url), hash = await digest(file);
-      const cached = [...state.scans].reverse().find(s => s.photoId === hash && s.completed && !s.demo && s.pipelineVersion === PIPELINE_VERSION);
-      const capture = await makeCapture(resizedImage(image), file.name, hash, false, { original: file, batchId, locationId, locationMethod: method });
-      if (cached) {
-        // Reuse the verified extraction, with distinct observation IDs for this batch's provenance.
-        capture.items = visiblePairs(cached.items).map(item => ({ ...item, id: newId(), approved: false, status: 'ready', controller: new AbortController() }));
-        capture.cached = true; capture.started = true; capture.firstCropMs = 0; await persistCapture(capture); renderItems(); renderBoxes(); renderStatus();
-      } else startScan(capture);
+      await makeCapture(resizedImage(image), file.name, hash, false, { original: file, batchId, locationId, locationMethod: method, purpose: 'query', activate: state.view !== 'photos' });
     } catch { toast(`Could not preserve ${file.name}. Check browser storage and try again.`); } finally { if (url) URL.revokeObjectURL(url); }
   }
-  $('file-input').value = '';
+  $('file-input').value = ''; $('camera-input').value = ''; renderPhotos();
 }
 
 async function modelRequest({ image, stream = false, fallback = false, signal }) {
@@ -492,7 +655,7 @@ function addDetection(capture, raw, force = false) {
   const detection = force ? normalizeDetection(raw) : normalizePairedDetection(raw); if (!detection) return;
   if (!force && capture.items.some(i => !i.rejected && overlap(i.label_bbox || i.bbox, detection.label_bbox || detection.bbox) > .8)) return;
   if (capture.items.filter(i => !i.rejected).length >= 30) { banner(capture, 'This photo reached the 30-crop limit. Add a closer photo for the remaining products.'); return; }
-  const item = { manual: force, id: newId(), number: capture.items.length + 1, ...detection, details: normalizeDetails({ name: detection.label === 'Detected item' ? '' : detection.label }), status: 'queued', pairVerified: false, replacementId:raw.replacementId || null, approved: false, rejected: false, dirty: false, error: '', demoIndex: raw.demoIndex, controller: new AbortController() };
+  const item = { manual: force, query: raw.query === true, id: newId(), number: capture.items.length + 1, ...detection, details: normalizeDetails({ name: detection.label === 'Detected item' ? '' : detection.label }), status: 'queued', pairVerified: false, replacementId:raw.replacementId || null, approved: false, rejected: false, dirty: false, error: '', demoIndex: raw.demoIndex, controller: new AbortController() };
   item.thumbnail = croppedImage(capture.image, item.bbox);
   item.vector = descriptor(capture.image, item.product_bbox); item.suggestion = suggestMatch(item.vector, state.approved, capture.demo);
   capture.items.push(item); if (state.active === capture.id) updateItem(capture, item); enqueue(capture, item); return item;
@@ -502,7 +665,7 @@ function enqueue(capture, item) {
   if (!capture.demo && !state.aiReady) { item.status = 'error'; item.error = 'Photo analysis is unavailable. Retry later or enter the details yourself.'; updateItem(capture, item); return; }
   if (capture.controller.signal.aborted) capture.controller = new AbortController();
   if (item.controller.signal.aborted) item.controller = new AbortController();
-  item.status = 'queued'; item.error = ''; updateItem(capture, item); state.jobs.push({ capture, item }); pumpQueue();
+  item.status = 'queued'; item.error = ''; updateItem(capture, item); state.jobs[item.query ? 'unshift' : 'push']({ capture, item }); pumpQueue();
 }
 function pumpQueue() {
   while (state.running < 2 && state.jobs.length) {
@@ -534,7 +697,7 @@ async function extractItem(capture, item) {
     if (signal.aborted || item.rejected) return;
     if (!pair) {
       item.rejected=true; item.pairVerified=false; item.status='omitted';
-      if (item.manual) toast('Crop not added: it must show both the product and its matching price tag.');
+      if (item.manual) banner(capture, 'The selected box must contain both the product and its matching price tag. Draw a new box and submit again.');
       return;
     }
     Object.assign(item,pair);
@@ -550,22 +713,46 @@ async function extractItem(capture, item) {
     if (!item.details.name) { item.details.name=item.label === 'Detected item' ? '' : item.label; item.error='The product name was unclear. Check the combined crop.'; }
   } catch (error) {
     if (!item.rejected) { item.rejected=true; item.status='error'; if (!signal.aborted) banner(capture,error.message); }
-  } finally { updateItem(capture,item); await persistCapture(capture); }
+  } finally { updateItem(capture,item); await persistCapture(capture); if (item.query && item.pairVerified && !signal.aborted && state.active === capture.id && state.view === 'capture') openComparison(capture, item); }
 }
 
 function stopCapture(capture) {
   capture.stopped = true; capture.controller.abort();
   state.jobs = state.jobs.filter(j => j.capture.id !== capture.id);
-  for (const item of capture.items) if (item.status === 'queued' || item.status === 'processing') { item.status = 'error'; item.error = 'Reading stopped. Retry or enter the details yourself.'; }
+  for (const item of capture.items) if (item.status === 'queued' || item.status === 'processing') { item.status = 'error'; item.rejected = true; item.error = 'Reading stopped. Submit again or resume cataloging.'; }
   capture.detecting = false; renderItems(); renderStatus(); persistCapture(capture);
 }
 
-function startDrawing(replaceId = null) {
+function renderQuery() {
   const c = activeCapture(); if (!c) return;
+  const busy = c.items.some(i => i.query && ['queued', 'processing'].includes(i.status));
+  $('query-controls').hidden = c.purpose !== 'query' && !state.draw && !c.queryBox;
+  $('submit-query').disabled = !c.queryBox || busy;
+  $('submit-query').textContent = busy ? 'Checking crop…' : 'Submit query';
+  $('draw-query').disabled = busy;
+  $('query-instruction').textContent = busy ? 'Verifying your crop before comparing saved observations…' : c.queryBox ? 'Box selected. Submit to identify the product and compare saved prices.' : 'Use a finger to draw one box around the product and its matching price tag.';
+  $('draw-box').hidden = !c.queryBox && !state.draw?.start;
+  if (c.queryBox && !state.draw?.start) drawSelection(c.queryBox);
+}
+function drawSelection(bbox) {
+  const [x1, y1, x2, y2] = bbox;
+  Object.assign($('draw-box').style, { left: `${x1 / 10}%`, top: `${y1 / 10}%`, width: `${(x2 - x1) / 10}%`, height: `${(y2 - y1) / 10}%` });
+  $('draw-box').hidden = false;
+}
+function startDrawing(replaceId = null, announce = true) {
+  const c = activeCapture(); if (!c) return;
+  c.queryBox = null; c.queryReplaceId = replaceId;
   showPhoto(true); $('photo-options').hidden = true; $('toggle-options').setAttribute('aria-expanded', 'false');
   state.draw = { captureId: c.id, replaceId, start: null }; $('image-stage').classList.add('drawing');
-  toast('Draw ONE rectangle containing the product AND its matching price tag. It will be checked before appearing.');
-  $('image-stage').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  renderQuery();
+  if (announce) { toast('Draw a box around the product and its matching price tag, then tap Submit query.'); $('image-stage').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+async function submitQuery() {
+  const c = activeCapture(); if (!c?.queryBox || c.items.some(i => i.query && ['queued', 'processing'].includes(i.status))) return;
+  if (!c.demo && !state.aiReady && !await checkConnection()) { banner(c, 'Photo analysis is unavailable. Your selection and stored photo are ready for later.'); return; }
+  banner(c, ''); c.started = true; c.cached = false; c.startTime = performance.now();
+  addDetection(c, { bbox: [...c.queryBox], label: 'Selected product', replacementId: c.queryReplaceId, query: c.purpose === 'query' }, true);
+  renderQuery(); await persistCapture(c);
 }
 function point(event) {
   const rect = $('image-stage').getBoundingClientRect();
@@ -586,12 +773,10 @@ $('image-stage').addEventListener('pointerup', async event => {
   const bbox = [Math.min(x, sx), Math.min(y, sy), Math.max(x, sx), Math.max(y, sy)].map(Math.round);
   if (!normalizeDetection({ bbox })) { toast('Draw a slightly larger crop.'); return; }
   if (mode.replaceId && c.items.find(i=>i.id===mode.replaceId)?.approved) return;
-  c.started=true; c.cached=false; c.startTime ||= performance.now();
-  addDetection(c, {bbox, label:'Detected item', replacementId:mode.replaceId}, true);
-  renderStatus(); await persistCapture(c);
+  c.queryBox = bbox; c.queryReplaceId = mode.replaceId; drawSelection(bbox); renderQuery();
 });
-$('image-stage').addEventListener('pointercancel', () => { state.draw = null; $('image-stage').classList.remove('drawing'); $('draw-box').hidden = true; });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') { state.draw = null; $('image-stage').classList.remove('drawing'); $('draw-box').hidden = true; } });
+$('image-stage').addEventListener('pointercancel', () => { state.draw = null; $('image-stage').classList.remove('drawing'); renderQuery(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.draw) { state.draw = null; $('image-stage').classList.remove('drawing'); renderQuery(); } });
 
 const DEMO_PRODUCTS = [
   { label: 'Whole milk', bbox: [40, 75, 300, 475], product_bbox: [83, 85, 253, 365], details: { name: 'Whole milk', brand: 'Daily', size: '1 L', price: .99, currency: 'EUR', unit_price: .99, unit_basis: 'L', offer_note: '', confidence: .98 } },
@@ -635,13 +820,29 @@ function makeSample() {
 }
 
 $('photos-tab').onclick = () => setView('photos');
-$('capture-tab').onclick = () => setView('capture'); $('saved-tab').onclick = () => setView('saved'); $('back-capture').onclick = () => { setView('capture'); const pending = state.captures.find(c => visiblePairs(c.items).some(i => !i.approved)); if (pending) activate(pending); };
-for (const id of ['choose-photo', 'upload-top']) $(id).onclick = () => { if (!selectedLocationId()) showLocationPicker(null, true); else $('file-input').click(); };
+$('close-comparison').onclick = () => $('comparison-dialog').close();
+$('open-query-catalog').onclick = () => { $('comparison-dialog').close(); setView('photos'); };
+$('comparison-dialog').onclose = () => { comparison = null; };
+$('capture-tab').onclick = () => {
+  const c = activeCapture();
+  if (c?.purpose === 'catalog') { const query = state.captures.findLast(capture => capture.purpose === 'query'); if (query) { setView('capture'); activate(query); } else queryPhoto(c.id); }
+  else setView('capture');
+};
+$('saved-tab').onclick = () => setView('saved'); $('back-capture').onclick = () => $('capture-tab').click();
+for (const id of ['choose-photo', 'upload-top']) $(id).onclick = () => { state.pendingCamera = false; if (!selectedLocationId()) showLocationPicker(null, true); else $('file-input').click(); };
 $('file-input').onchange = event => handleFiles(event.target.files);
+$('camera-input').onchange = event => handleFiles(event.target.files);
+$('take-photo').onclick = () => { if (!selectedLocationId()) { state.pendingCamera = true; showLocationPicker(null, true); } else $('camera-input').click(); };
+$('submit-query').onclick = submitQuery; $('draw-query').onclick = () => startDrawing();
+$('catalog-add').onclick = () => { state.pendingCamera = false; if (!selectedLocationId()) showLocationPicker(null, true); else $('file-input').click(); };
+$('catalog-sample').onclick = () => $('try-sample').click();
+$('catalog-selected').onclick = () => queueCatalogPhotos([...catalogSelection]);
+$('catalog-pending').onclick = () => { for (const scan of pendingCatalog(state.scans)) if (!catalogQueue.includes(scan.id) && scan.id !== catalogRunning) catalogQueue.push(scan.id); catalogPaused = false; void runCatalogQueue(); };
+$('pause-catalog').onclick = pauseCatalog;
 $('empty-photo').addEventListener('dragover', event => { event.preventDefault(); });
 $('empty-photo').addEventListener('drop', event => { event.preventDefault(); handleFiles(event.dataTransfer.files); });
-$('try-sample').onclick = async () => { try { const capture = await makeCapture(makeSample(), 'Illustrated shelf · sample', 'shelf-sample-v1', true, { locationId: selectedLocationId() }); startScan(capture); } catch { toast('Browser storage is unavailable. Enable storage and reload.'); } };
-$('analyze-photo').onclick = () => { const c = activeCapture(); if (c) startScan(c); };
+$('try-sample').onclick = async () => { try { await makeCapture(makeSample(), 'Illustrated shelf · sample', 'shelf-sample-v1', true, { locationId: selectedLocationId(), purpose: 'query', activate: state.view !== 'photos' }); } catch { toast('Browser storage is unavailable. Enable storage and reload.'); } };
+$('analyze-photo').onclick = () => { const c = activeCapture(); if (c) { setView('photos'); queueCatalogPhotos([c.hash]); } };
 $('stop-scan').onclick = () => { const c = activeCapture(); if (c) stopCapture(c); };
 $('add-crop').onclick = () => startDrawing();
 $('toggle-options').onclick = () => { const expanded = $('photo-options').hidden; $('photo-options').hidden = !expanded; $('toggle-options').setAttribute('aria-expanded', String(expanded)); };
@@ -649,15 +850,15 @@ $('toggle-photo').onclick = () => showPhoto(!$('photo-content').classList.contai
 $('store-picker').onclick = () => showLocationPicker();
 $('nearby-store').onclick = () => useNearby();
 $('location-search').oninput = renderLocationResults;
-$('close-location').onclick = () => { state.pendingUpload = false; $('location-dialog').close(); };
-$('location-dialog').onclose = () => { state.pendingUpload = false; };
+$('close-location').onclick = () => { state.pendingCamera = false; state.pendingUpload = false; $('location-dialog').close(); };
+$('location-dialog').onclose = () => { state.pendingUpload = false; state.pendingCamera = false; };
 $('custom-location-form').onsubmit = async event => {
   event.preventDefault(); const name = $('custom-location-name').value.trim(), address = $('custom-location-address').value.trim();
   if (!name || !address) return;
   const location = { id: newId(), name, address, custom: true };
   try {
     await write(() => putRecords(state.db, { locations: [location] })); state.locations.push(location);
-    const upload = state.pendingUpload; await assignLocation(location.id, state.pickerBatchId, 'manual', $('apply-batch').checked ? null : state.pickerPhotoId); $('location-dialog').close(); $('custom-location-form').reset(); if (upload) $('file-input').click();
+    const upload = state.pendingUpload, camera = state.pendingCamera; await assignLocation(location.id, state.pickerBatchId, 'manual', $('apply-batch').checked ? null : state.pickerPhotoId); $('location-dialog').close(); $('custom-location-form').reset(); if (upload) { state.pendingCamera = false; $(camera ? 'camera-input' : 'file-input').click(); }
   } catch { toast('Could not save this location. Try again.'); }
 };
 $('rescan-photo').onclick = () => { const c = activeCapture(); if (c) rescanOriginal(c.id); };

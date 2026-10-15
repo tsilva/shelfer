@@ -1,10 +1,11 @@
-import { visiblePairs } from './core.js?v=9';
+import { visiblePairs } from './core.js?v=11';
 export const DB_VERSION = 2;
 export function scanSnapshot(capture, pipelineVersion) {
   return {
     id: capture.id, photoId: capture.hash, batchId: capture.batchId, locationId: capture.locationId || null,
     locationMethod: capture.locationMethod || 'manual', pipelineVersion, name: capture.name,
     capturedAt: capture.capturedAt, scannedAt: capture.scannedAt, demo: capture.demo,
+    purpose: capture.purpose || 'query', catalogStatus: capture.catalogStatus || null,
     fallbackUsed: Boolean(capture.fallbackUsed), detectionAttempts: capture.detectionAttempts || [],
     completed: visiblePairs(capture.items).length > 0 && !capture.detecting && !capture.stopped && !capture.error && !capture.items.some(i => i.status === 'queued' || i.status === 'processing'),
     items: visiblePairs(capture.items).map(({ controller, suggestion, error, ...item }) => ({ ...item, status: 'ready', error: error || '' }))
