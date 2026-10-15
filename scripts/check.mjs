@@ -7,6 +7,10 @@ for (const directory of ['public', 'server', 'api']) {
     if (file.endsWith('.js')) execFileSync(process.execPath, ['--check', new URL(`${directory}/${file}`, root).pathname], { stdio: 'inherit' });
   }
 }
+const testFiles = await readdir(new URL('tests/', root));
+assert.ok(testFiles.some(name => name.endsWith('.test.mjs')), 'Build input must include regression tests');
+await readFile(new URL('scripts/infisical/test_secrets.py', root), 'utf8');
+await readFile(new URL('.infisical.json', root), 'utf8');
 const html = await readFile(new URL('public/index.html', root), 'utf8');
 const app = await readFile(new URL('public/app.js', root), 'utf8');
 assert.match(html, /Shelfer/);
