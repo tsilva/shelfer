@@ -54,3 +54,5 @@ Your library lives in this browser's storage, with no account sync or cloud imag
 ## Model environments
 
 Development uses AgentBridge with an optional gateway token from the pinned development Infisical project. Production calls OpenRouter directly with its separate `shelfer-production` key and `deepseek/deepseek-v4.1-flash`. GitHub Actions syncs the production key before deploying each main push; key-only rotations use the Production delivery workflow. See [development](docs/development.md) and [deployment](docs/deployment.md) for the access boundaries and sync setup.
+
+Production delivery keeps Vercel secret isolation enabled and distinguishes public configuration from private credentials; see [production delivery](docs/deployment.md).
