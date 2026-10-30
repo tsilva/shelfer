@@ -7,3 +7,5 @@ node_modules/
 *.tar.gz
 .DS_Store
 __pycache__/
+/INBOX.md
+/.local/repo-inbox/
