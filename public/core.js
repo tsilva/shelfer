@@ -1,4 +1,4 @@
-export const MODEL = 'deepseek/deepseek-v4.1-flash';
+export const MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 export function normalizeBox(value) {
   if (!Array.isArray(value) || value.length !== 4 || !value.every(v => typeof v === 'number' && Number.isFinite(v))) return null;

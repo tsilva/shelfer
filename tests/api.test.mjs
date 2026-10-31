@@ -20,7 +20,7 @@ test('server fixes model, prompt, limits and destination; streams with secret se
     assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
     assert.equal(options.headers.Authorization, 'Bearer test-secret-only');
     const payload = JSON.parse(options.body);
-    assert.equal(payload.model, 'deepseek/deepseek-v4.1-flash');
+    assert.equal(payload.model, 'deepseek/deepseek-v4.1-flash-1017');
     assert.equal(payload.max_tokens, 2600);
     assert.equal(payload.stream, true);
     assert.doesNotMatch(payload.messages[0].content, /ignored-prompt/);
@@ -80,7 +80,7 @@ test('development uses AgentBridge without consuming a production key', async ()
   const response = await api(req({ image: photo, mode: 'details' }), development, async (url, options) => {
     assert.equal(url, 'http://gateway.test/api/v1/chat/completions');
     assert.equal(options.headers.Authorization, 'Bearer dev-only');
-    assert.equal(JSON.parse(options.body).model, 'openrouter/deepseek/deepseek-v4.1-flash');
+    assert.equal(JSON.parse(options.body).model, 'openrouter/deepseek/deepseek-v4.1-flash-1017');
     assert.doesNotMatch(JSON.stringify(options), /must-not-be-used/);
     return Response.json({ choices: [{ message: { content: '{}' } }] });
   });

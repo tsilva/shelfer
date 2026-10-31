@@ -12,7 +12,7 @@ Queries do not add price observations and have no Save action. Edit → Apply ch
 
 Original photos and processing history remain in **Catalog**, including unprocessed photos and failed queries. **Query this photo** creates another crop-query workspace without starting extraction. Download original preserves the exact uploaded bytes, including embedded metadata. Earlier imports with only resized previews remain clearly labelled; reimport the original to preserve it.
 
-Real crop verification uses `deepseek/deepseek-v4.1-flash` through the server and consumes provider credits. Original files stay in browser storage; only an analysis copy is sent when you submit. The key never reaches the browser. API requests are capped at 4 MiB. The illustrated sample uses scripted results and does not measure accuracy or latency.
+Real crop verification uses `deepseek/deepseek-v4.1-flash-1017` through the server and consumes provider credits. Original files stay in browser storage; only an analysis copy is sent when you submit. The key never reaches the browser. API requests are capped at 4 MiB. The illustrated sample uses scripted results and does not measure accuracy or latency.
 
 ## Catalog stored photos
 
