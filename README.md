@@ -29,7 +29,7 @@ The sample uses an illustrated shelf and scripted results. It works when the hea
 
 ## Use your own photos
 
-For real photo analysis, follow the [provider setup](docs/development.md#run-locally) using the human Infisical CLI login and pinned project. That path also requires Python 3. Choose a store, then use **Take a photo** or **Choose photos**. JPG, PNG and WebP are supported, up to 20 MB per photo and eight photos per selection. Original photos are stored before any query or cataloging request.
+For real photo analysis, follow the [provider setup](docs/development.md#run-locally). Choose a store, then use **Take a photo** or **Choose photos**. JPG, PNG and WebP are supported, up to 20 MB per photo and eight photos per selection. Original photos are stored before any query or cataloging request.
 
 Draw a box with your finger around the product and price tag, then **Submit query**. The crop is checked before results appear; drawing alone makes no model request. Exact products and similar alternatives from saved observations are labelled separately and ranked by comparable prices. Queries leave the observation catalog unchanged. Saving belongs to the Catalog stage.
 
@@ -53,9 +53,8 @@ Your library lives in this browser's storage, with no account sync or cloud imag
 
 ## Model environments
 
-Development uses AgentBridge with an optional gateway token from the pinned development Infisical project. Production calls OpenRouter directly with its separate `shelfer-production` key and `deepseek/deepseek-v4.1-flash-1017`. GitHub Actions syncs the production key before deploying each main push; key-only rotations use the Production delivery workflow. See [development](docs/development.md) and [deployment](docs/deployment.md) for the access boundaries and sync setup.
+Development uses AgentBridge with an optional server-only gateway token supplied through the environment. Production calls OpenRouter directly with its separate `shelfer-production` key and `deepseek/deepseek-v4.1-flash-1017`. GitHub Actions syncs the production key before deploying each main push; key-only rotations use the Production delivery workflow. See [development](docs/development.md) and [deployment](docs/deployment.md) for the access boundaries and sync setup.
 
-Production secrets are delivered through the pinned shared GitHub Actions workflow. The standalone signed Infisical relay triggers synchronization and deployment; see [production delivery](docs/deployment.md) for scope and recovery.
 
 Production delivery keeps Vercel secret isolation enabled and distinguishes public configuration from private credentials; see [production delivery](docs/deployment.md).
 

@@ -8,15 +8,13 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "dev": "python3 scripts/infisical/run.py dev",
+    "dev": "node server.mjs --port auto",
     "dev:app": "node server.mjs --port auto",
     "dev:sample": "node server.mjs --port auto",
-    "start": "python3 scripts/infisical/run.py start",
+    "start": "node server.mjs --port auto",
     "start:app": "node server.mjs --port auto",
-    "secrets:check": "python3 scripts/infisical/run.py check",
     "test": "node --test tests/*.test.mjs",
-    "test:secrets": "python3 -m unittest discover -s scripts/infisical -p test_secrets.py",
     "check": "node scripts/check.mjs",
-    "build": "pnpm check && pnpm test && pnpm test:secrets"
+    "build": "pnpm check && pnpm test"
   }
 }
