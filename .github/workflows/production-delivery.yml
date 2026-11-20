@@ -63,7 +63,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@a20dac1368cedf94bf81e0af5eb38f844a924240
+    uses: tsilva/.github/.github/workflows/production-delivery.yml@9676c4fb2e8088288a17820e7e674f0070c2a6a4
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
@@ -82,7 +82,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@a20dac1368cedf94bf81e0af5eb38f844a924240
+    uses: tsilva/.github/.github/workflows/production-delivery.yml@9676c4fb2e8088288a17820e7e674f0070c2a6a4
     with:
       verify_deployment_id: ${{ inputs.verify_deployment_id || '' }}
     secrets:

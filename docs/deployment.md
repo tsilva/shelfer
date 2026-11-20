@@ -5,7 +5,7 @@ and Preview retain the hosted OpenRouter credential and delivery flow below.
 
 [Back to the README](../README.md)
 
-Open [Shelfer](https://shelfer.tsilva.eu) using your authorized Vercel account. The original [Vercel hostname](https://shelfer-tau.vercel.app) remains available.
+Open [Shelfer](https://shelfer.tsilva.eu) using your authorized Vercel account.
 
 Cloudflare manages the `tsilva.eu` DNS zone. The `shelfer` record is a DNS-only CNAME to the Vercel-provided target `eebe8d57c5a357f1.vercel-dns-017.com`; Vercel serves HTTPS and maps the hostname to the production deployment. Keep Vercel Authentication enabled for the custom hostname as well. If reconnecting, query Vercel for the current recommended target before changing DNS.
 
@@ -43,7 +43,7 @@ No Vercel protection, Infisical scope, old policy pin or source allowlist change
 
 Infisical remains the source of application secrets. The shared GitHub reader has Viewer access to the assigned production vaults, and the completed rollout requires its server-side OIDC policy to match the exact approved reusable workflow revision, caller repository IDs, owner ID, main branch and Production context. The trusted `apps.json` selects the source vault and destination from the immutable caller repository ID; app files and inputs cannot change that mapping. The reader itself can access all assigned vaults inside the trusted job. Its token and fetched values never leave that job. The Vercel deployment credential remains in this repository's GitHub Production environment.
 
-The pinned shared source and [trust contract](https://github.com/tsilva/.github/blob/a20dac1368cedf94bf81e0af5eb38f844a924240/.github/actions/production-delivery/README.md) are authoritative. App repositories retain only the pinned caller workflow. Source/destination mappings, credential handling and boundary tests are maintained centrally; no app code executes in the privileged job.
+The pinned shared source and [trust contract](https://github.com/tsilva/.github/blob/9676c4fb2e8088288a17820e7e674f0070c2a6a4/.github/actions/production-delivery/README.md) are authoritative. App repositories retain only the pinned caller workflow. Source/destination mappings, credential handling and boundary tests are maintained centrally; no app code executes in the privileged job.
 
 The workflow does not run on pull requests or forks, export `.env` files, upload secret artifacts, delete secret variables, or change preview/development variables. All required source keys and destination targets are checked before writes. Failed CI or sync prevents deployment. Existing production remains live on failure.
 
@@ -71,4 +71,4 @@ current main SHA, run ID and rerun attempt. Manual and relay dispatches fail
 immediately unless the latest exact-commit CI has already succeeded. Stale,
 failed or forked CI cannot authorize production delivery.
 
-Completion verifies both existing Production aliases: `shelfer.tsilva.eu` and `shelfer-tau.vercel.app`. Vercel Authentication remains required on every deployment.
+Completion verifies the `shelfer.tsilva.eu` production domain. Vercel Authentication remains required on every deployment.
