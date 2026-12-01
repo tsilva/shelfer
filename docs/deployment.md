@@ -9,7 +9,7 @@ Open [Shelfer](https://shelfer.tsilva.eu) using your authorized Vercel account.
 
 Cloudflare manages the `tsilva.eu` DNS zone. The `shelfer` record is a DNS-only CNAME to the Vercel-provided target `eebe8d57c5a357f1.vercel-dns-017.com`; Vercel serves HTTPS and maps the hostname to the production deployment. Keep Vercel Authentication enabled for the custom hostname as well. If reconnecting, query Vercel for the current recommended target before changing DNS.
 
-The GitHub repository is private at [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes run GitHub CI. Successful main-push CI completion starts Production delivery, which rechecks exact-commit CI and secret scanning, syncs the pinned production key from Infisical, then deploys and verifies that exact commit. Vercel automatic Git deployments are disabled to prevent a deployment racing the secret sync.
+The GitHub repository is private at [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes run GitHub CI. Successful main-push CI completion starts Production delivery, which rechecks exact-commit CI and secret scanning, syncs the pinned production key from Infisical, then builds and verifies a prebuilt release of that exact commit. Vercel automatic Git deployments are disabled to prevent a deployment racing the secret sync.
 
 Keep **Vercel Authentication enabled for all deployments**, including production. Crop verification and explicit photo cataloging use the protected `/api/analyze` endpoint. Price comparisons use only browser-local saved observations; there is no retailer-search endpoint or additional provider configuration. Catalog queues are browser-side: background work continues while the app is open, and interrupted jobs can be resumed explicitly later. They are not hosted background workers.
 
@@ -17,29 +17,9 @@ Keep **Vercel Authentication enabled for all deployments**, including production
 
 ## Production secret delivery
 
-Successful main-push `CI` completion triggers `.github/workflows/production-delivery.yml` through `workflow_run`. After secret scanning, it calls the trusted workflow in public `tsilva/.github`, pinned to a reviewed full commit SHA. The privileged job checks out only the shared implementation, rechecks the same latest main commit's already successful CI, syncs its fixed Production allowlist, and submits that exact commit with a trusted delivery receipt. It then exits while Vercel builds. Vercel's automatic Git deployments remain disabled so they cannot race synchronization.
+Successful main-push `CI` completion triggers `.github/workflows/production-delivery.yml` through `workflow_run`. The workflow runs the committed-secret scan, then calls the trusted workflow in public `tsilva/.github`, pinned to a reviewed full commit SHA. The trusted job checks out only the shared implementation, rechecks successful CI for the exact current main commit, and syncs its fixed Production allowlist.
 
-Vercel's authenticated `vercel.deployment.success` event starts a separate,
-read-only completion job after automatic promotion. The pinned verifier checks
-Vercel's immutable bot ID, repository and project, Production, current main SHA,
-the same successful CI run/attempt, the original delivery run/attempt and shared
-revision, READY state and domain assignment. The pinned Production aliases must
-point to that exact deployment ID; payload URLs and aliases are not trusted.
-Failure events never report READY. Completion cannot access Infisical, sync keys
-or create deployments, and it imports no application code, artifacts or caches.
-
-Submission success confirms only that Vercel accepted the request. Live delivery
-requires the completion job's `Production READY` result. Submission retains
-Production environment restrictions without creating a premature GitHub
-deployment record; completion creates the verified record. Each phase uses a
-fixed lightweight hosted runner. They have separate concurrency groups so a
-callback cannot replace a queued submission. Per-job billing rounding applies.
-
-The committed-secret scan remains a required predecessor of submission, and
-existing application/security CI must succeed for the exact commit. Completion
-rechecks that same successful CI and trusted receipt; it does not rerun app code.
-No Vercel protection, Infisical scope, old policy pin or source allowlist changes.
-
+After sync succeeds, the pinned prebuilt workflow builds the app and function on a GitHub Actions runner. The runtime OpenRouter key stays in Vercel Production. The workflow stages the artifact without assigning domains, checks the READY prebuilt deployment against the exact commit and Actions run, and rechecks the tip of `main` before promotion. It reports success after the protected `shelfer.tsilva.eu` alias points to the same deployment ID. The delivery log records the staged ID and Production alias verification.
 
 Infisical remains the source of application secrets. The shared GitHub reader has Viewer access to the assigned production vaults, and the completed rollout requires its server-side OIDC policy to match the exact approved reusable workflow revision, caller repository IDs, owner ID, main branch and Production context. The trusted `apps.json` selects the source vault and destination from the immutable caller repository ID; app files and inputs cannot change that mapping. The reader itself can access all assigned vaults inside the trusted job. Its token and fetched values never leave that job. The Vercel deployment credential remains in this repository's GitHub Production environment.
 
@@ -49,7 +29,7 @@ The workflow does not run on pull requests or forks, export `.env` files, upload
 
 Automatic secret-change delivery uses a standalone Cloudflare Worker with a private GitHub App, independent of application deployments. Each vault's signed General webhook is restricted to `prod`, `/`, and `secrets.modified`. The relay receives event metadata and never fetches application secrets. It verifies raw-body HMACs and timestamps, stores pending routing metadata durably, coalesces bursts and retries dispatches during GitHub outages. A per-repository installation token starts only the fixed entry workflow on `main`. The relay endpoint is `https://production-deployment-relay.tsilva-production-delivery.workers.dev/infisical`. Webhook activation and per-app live verification are required before calling the automatic path operational.
 
-Use **Actions → Production delivery → Run workflow → main** with an empty `verify_deployment_id` to deploy again. To recover a lost completion event without syncing or redeploying, provide its exact deployment ID for one read-only verification. Only a current, trusted event-driven receipt with successful CI is accepted; legacy or superseded deployments are rejected. A relay acknowledgement confirms durable acceptance, and a GitHub dispatch acknowledgement confirms only that the run was accepted. Neither confirms deployment success. There is no polling schedule. Deployment credentials expire after one year and need rotation before expiry.
+Use **Actions → Production delivery → Run workflow → main** to deploy again after CI has passed for the exact current commit. A relay acknowledgement confirms durable acceptance, and a GitHub dispatch acknowledgement confirms that the run was accepted. Check the matching delivery log for staging and alias verification. Deployment credentials expire after one year and need rotation before expiry.
 
 Native Infisical syncs are disabled after this workflow has successfully replaced them. Updating a deployment credential in GitHub does not replace application keys in Infisical.
 
@@ -70,5 +50,3 @@ Automatic delivery checks the CI workflow path, immutable repository IDs, exact
 current main SHA, run ID and rerun attempt. Manual and relay dispatches fail
 immediately unless the latest exact-commit CI has already succeeded. Stale,
 failed or forked CI cannot authorize production delivery.
-
-Completion verifies the `shelfer.tsilva.eu` production domain. Vercel Authentication remains required on every deployment.
