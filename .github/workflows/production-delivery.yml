@@ -48,9 +48,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@9676c4fb2e8088288a17820e7e674f0070c2a6a4
-    with:
-      sync_only: true
+    uses: tsilva/.github/.github/workflows/production-runtime-sync.yml@main
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
@@ -59,7 +57,7 @@ jobs:
     needs: sync
     permissions:
       contents: read
-    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@79830a9bca07e5124959e381617ffaa1c2773657
+    uses: tsilva/.github/.github/workflows/production-vercel-prebuilt.yml@main
     with:
       project_id: prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj
       project_name: shelfer
