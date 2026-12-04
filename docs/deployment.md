@@ -21,6 +21,11 @@ Successful main-push `CI` completion triggers `.github/workflows/production-deli
 
 After sync succeeds, the pinned prebuilt workflow builds the app and function on a GitHub Actions runner. The runtime OpenRouter key stays in Vercel Production. The workflow stages the artifact without assigning domains, checks the READY prebuilt deployment against the exact commit and Actions run, and rechecks the tip of `main` before promotion. It reports success after the protected `shelfer.tsilva.eu` alias points to the same deployment ID. The delivery log records the staged ID and Production alias verification.
 
+The shared workflow delivers `PUBLIC_GA_MEASUREMENT_ID` as public Production
+Config from the same vault. GA4 loads only after a visitor enables it on the
+production hostname. The dedicated stream has enhanced measurement off and
+receives a site-root page view.
+
 Infisical remains the source of application secrets. The shared GitHub reader has Viewer access to the assigned production vaults, and the completed rollout requires its server-side OIDC policy to match the exact approved reusable workflow revision, caller repository IDs, owner ID, main branch and Production context. The trusted `apps.json` selects the source vault and destination from the immutable caller repository ID; app files and inputs cannot change that mapping. The reader itself can access all assigned vaults inside the trusted job. Its token and fetched values never leave that job. The Vercel deployment credential remains in this repository's GitHub Production environment.
 
 The pinned shared source and [trust contract](https://github.com/tsilva/.github/blob/9676c4fb2e8088288a17820e7e674f0070c2a6a4/.github/actions/production-delivery/README.md) are authoritative. App repositories retain only the pinned caller workflow. Source/destination mappings, credential handling and boundary tests are maintained centrally; no app code executes in the privileged job.
