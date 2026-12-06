@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   review-dependencies:
-    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@d707289f70a531b080a3926afd7ffe6242a2eb38
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@131080b08fba9661e1e504be14aa99dd12a4f9cc
+    with:
+      allow-empty-pnpm-lockfile: true
 
   dependency-review:
     name: Dependency review
