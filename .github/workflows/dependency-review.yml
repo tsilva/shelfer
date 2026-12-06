@@ -1,0 +1,33 @@
+name: Dependency review
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  merge_group:
+    types:
+      - checks_requested
+
+permissions:
+  contents: read
+
+jobs:
+  review-dependencies:
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@131080b08fba9661e1e504be14aa99dd12a4f9cc
+    with:
+      allow-empty-pnpm-lockfile: true
+
+  dependency-review:
+    name: Dependency review
+    needs: review-dependencies
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require successful dependency review
+        env:
+          REVIEW_RESULT: ${{ needs.review-dependencies.result }}
+        run: test "$REVIEW_RESULT" = success
