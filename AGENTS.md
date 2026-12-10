@@ -13,5 +13,5 @@ one, the sample server remains offline. Keep credentials server-only, out of
 logs, committed files and browser bundles. Production uses its separate
 OpenRouter deployment credential. Keep deployment protection enabled.
 
-Preserve the seven-day dependency age hold and blocked exotic subdependencies.
+Preserve the 24-hour dependency age hold and blocked exotic subdependencies.
 Update user documentation when commands or behavior change.
