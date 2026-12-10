@@ -69,7 +69,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@d1b7e580319cf6024116468bb5f06d55157cf773
+    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@178993ff903dc1e6713d8d5422993d81e183e775
     with:
       project_id: prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj
       project_name: shelfer
