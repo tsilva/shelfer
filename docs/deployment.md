@@ -38,7 +38,7 @@ Use **Actions → Production delivery → Run workflow → main** to deploy agai
 
 Native Infisical syncs are disabled after this workflow has successfully replaced them. Updating a deployment credential in GitHub does not replace application keys in Infisical.
 
-The project-scoped `VERCEL_TOKEN` remains in the GitHub **Production** environment, restricted to main; rotate it before October 15, 2027. Vercel Authentication remains required on every deployment.
+The pinned broker reads `VERCEL_TOKEN` from Infisical project `shelfer-vercel-broker` (`prod`, root) through GitHub OIDC on main. Rotate it before October 15, 2027. Vercel Authentication remains required on every deployment.
 
 An authenticated Vercel CLI can inspect the existing project when diagnosing a deployment:
 

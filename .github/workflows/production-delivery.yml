@@ -58,9 +58,9 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-ga4-runtime-sync.yml@a160737d516e003eb882635058702e6ee89abce1
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@05a452b5f5ca0ad5fff9d41779aa242144094385
+    with:
+      operation: sync
 
   deploy:
     name: Build, stage and promote the synced CI commit
@@ -69,7 +69,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@d1b7e580319cf6024116468bb5f06d55157cf773
+    uses: tsilva/.github/.github/workflows/broker-sentry.yml@05a452b5f5ca0ad5fff9d41779aa242144094385
     with:
       project_id: prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj
       project_name: shelfer
@@ -77,5 +77,3 @@ jobs:
       public_environment: '["PUBLIC_SENTRY_DSN","PUBLIC_GA_MEASUREMENT_ID"]'
       browser_sources: '["public/app.js","public/comparison.js","public/core.js","public/library.js","public/locations.js","public/prompts.js","public/workflow.js"]'
       promote: true
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
