@@ -14,9 +14,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    dependency-review-${{ github.event_name }}-${{ github.event_name == 'pull_request' &&
+    github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   review-dependencies:
-    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@131080b08fba9661e1e504be14aa99dd12a4f9cc
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@3b2ee9c0021fe0c947d4c78bfaf6ab15bfd7ddaf
     with:
       allow-empty-pnpm-lockfile: true
 
@@ -24,7 +30,8 @@ jobs:
     name: Dependency review
     needs: review-dependencies
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require successful dependency review
