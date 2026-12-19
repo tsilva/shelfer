@@ -7,9 +7,9 @@ and Preview retain the hosted OpenRouter credential and delivery flow below.
 
 Open [Shelfer](https://shelfer.tsilva.eu) using your authorized Vercel account.
 
-Cloudflare manages the `tsilva.eu` DNS zone. The `shelfer` record is a DNS-only CNAME to the Vercel-provided target `eebe8d57c5a357f1.vercel-dns-017.com`; Vercel serves HTTPS and maps the hostname to the production deployment. Keep Vercel Authentication enabled for the custom hostname as well. If reconnecting, query Vercel for the current recommended target before changing DNS.
+Keep the proxied CNAME for `shelfer` pointed at the Vercel-provided target `eebe8d57c5a357f1.vercel-dns-017.com`. If reconnecting, query Vercel for the current recommended target before changing DNS.
 
-The GitHub repository is private at [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes run GitHub CI. Successful main-push CI completion starts Production delivery, which rechecks exact-commit CI and secret scanning, syncs the pinned production key from Infisical, then builds and verifies a prebuilt release of that exact commit. Vercel automatic Git deployments are disabled to prevent a deployment racing the secret sync.
+The public GitHub repository is [tsilva/shelfer](https://github.com/tsilva/shelfer). Vercel project **shelfer** belongs to **tsilvas-projects**. Node 24 serves `public/` and the shared Node Function in `api/index.js`; there is no Sites Worker or Sites identity in this repository. Main pushes run GitHub CI. Successful main-push CI completion starts Production delivery, which rechecks exact-commit CI and secret scanning, syncs the pinned production key from Infisical, then builds and verifies a prebuilt release of that exact commit. Vercel automatic Git deployments are disabled to prevent a deployment racing the secret sync.
 
 Keep **Vercel Authentication enabled for all deployments**, including production. Crop verification and explicit photo cataloging use the protected `/api/analyze` endpoint. Price comparisons use only browser-local saved observations; there is no retailer-search endpoint or additional provider configuration. Catalog queues are browser-side: background work continues while the app is open, and interrupted jobs can be resumed explicitly later. They are not hosted background workers.
 
@@ -55,3 +55,14 @@ Automatic delivery checks the CI workflow path, immutable repository IDs, exact
 current main SHA, run ID and rerun attempt. Manual and relay dispatches fail
 immediately unless the latest exact-commit CI has already succeeded. Stale,
 failed or forked CI cannot authorize production delivery.
+
+## Protected delivery through Cloudflare
+
+Keep Vercel Authentication enabled on `shelfer.tsilva.eu`.
+The repository is public, but the deployed app requires Vercel sign-in.
+Set both `Cloudflare-CDN-Cache-Control` and `CDN-Cache-Control` to
+`no-store` on every path in `vercel.json`, including static files.
+
+After deployment or rollback, request `/` and a bundled asset twice without
+cookies or redirect following. Both must redirect to Vercel SSO with
+`Cache-Control: no-store`. Reject a cache hit, a challenge or public content.
