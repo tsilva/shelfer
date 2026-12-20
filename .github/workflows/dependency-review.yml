@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   review-dependencies:
-    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@3b2ee9c0021fe0c947d4c78bfaf6ab15bfd7ddaf
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@a32c1eb18ee5c56e2e09ac5ceb17bb24dc7c47ca
     with:
       allow-empty-pnpm-lockfile: true
 
