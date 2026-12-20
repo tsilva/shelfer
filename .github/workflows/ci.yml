@@ -14,7 +14,7 @@ concurrency:
 jobs:
   verify:
     name: Verify application and secret boundaries
-    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@0838d117e99dd59e0b4c6cf1764ddbb949bb0415
+    uses: tsilva/.github/.github/workflows/node-pnpm-ci.yml@a32c1eb18ee5c56e2e09ac5ceb17bb24dc7c47ca
     with:
       node-version: '24'
       timeout-minutes: 10
